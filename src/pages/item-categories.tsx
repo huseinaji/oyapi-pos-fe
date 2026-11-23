@@ -104,13 +104,14 @@ export default function ItemCategoriesPage() {
       <SectionCard
         title="Categories"
         description="Manage the categories assigned to store items."
+        flush
       >
         {categoriesQuery.isLoading ? (
-          <p className="py-8 text-center text-sm text-[var(--muted)]">
+          <p className="border-t border-[var(--border)] px-5 py-8 text-center text-sm text-[var(--muted)]">
             Loading categories...
           </p>
         ) : categoriesQuery.isError ? (
-          <div className="flex flex-col items-center gap-3 py-8 text-center">
+          <div className="flex flex-col items-center gap-3 border-t border-[var(--border)] px-5 py-8 text-center">
             <p className="text-sm text-[var(--status-danger)]">
               Unable to load item categories.
             </p>
@@ -123,7 +124,7 @@ export default function ItemCategoriesPage() {
             </AppButton>
           </div>
         ) : categories.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-10 text-center">
+          <div className="flex flex-col items-center gap-3 border-t border-[var(--border)] px-5 py-10 text-center">
             <Tag size={26} className="text-[var(--muted)]" />
             <p className="font-medium">No item categories yet</p>
             <AppButton onClick={() => setCreateOpen(true)}>
@@ -132,7 +133,7 @@ export default function ItemCategoriesPage() {
             </AppButton>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-[10px] border border-[var(--border)]">
+          <div className="border-t border-[var(--border)]">
             <Table>
               <TableHeader className="bg-[var(--surface-muted)]">
                 <TableRow className="hover:bg-transparent">
@@ -178,6 +179,8 @@ export default function ItemCategoriesPage() {
             onPageSizeChange={(pageSize) =>
               setPagination({ pageIndex: 0, pageSize })
             }
+            itemLabel="category"
+            itemLabelPlural="categories"
           />
         )}
       </SectionCard>

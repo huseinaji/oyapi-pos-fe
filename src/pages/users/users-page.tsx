@@ -483,9 +483,10 @@ export default function UsersPage() {
       <SectionCard
         title="Team access"
         description="Store membership is separate from platform user accounts."
+        flush
       >
-        <div className="flex flex-col gap-3">
-          <label className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-sm">
+        <div className="flex flex-col gap-3 px-5 pb-4">
+          <label className="flex h-10 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15">
             <Search size={16} className="text-[var(--muted)]" />
             <input
               value={query}
@@ -506,10 +507,10 @@ export default function UsersPage() {
                   setRoleFilter(role);
                   setPagination((page) => ({ ...page, pageIndex: 0 }));
                 }}
-                className={`rounded-full px-4 py-2 text-sm font-medium capitalize transition active:scale-95 ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
                   roleFilter === role
                     ? 'bg-[var(--accent-strong)] text-[var(--card)]'
-                    : 'border border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:border-[var(--accent)]/40'
+                    : 'border border-[var(--border)] bg-[var(--card)] text-[var(--primary)] hover:bg-[var(--surface-muted)]'
                 }`}
               >
                 {role === 'all' ? 'All' : role.toUpperCase()}
@@ -519,7 +520,7 @@ export default function UsersPage() {
         </div>
 
         {membersQuery.isLoading && (
-          <div className="mt-6">
+          <div className="border-t border-[var(--border)]">
             <div className="hidden md:block">
               <TableSkeleton rows={6} cols={4} />
             </div>
@@ -530,7 +531,7 @@ export default function UsersPage() {
         )}
 
         {membersQuery.isError && (
-          <div className="mt-6 flex flex-col items-center gap-3 rounded-[12px] border border-[var(--status-danger)]/20 bg-[var(--status-danger)]/5 p-6 text-center">
+          <div className="flex flex-col items-center gap-3 border-t border-[var(--border)] px-5 py-10 text-center">
             <p className="text-sm font-medium text-[var(--status-danger)]">
               Failed to load store members:{' '}
               {extractApiError(membersQuery.error)}
@@ -561,7 +562,7 @@ export default function UsersPage() {
                 <UsersPagination table={table} />
               </>
             ) : (
-              <div className="mt-6 flex flex-col items-center justify-center rounded-[12px] border border-dashed border-[var(--border)] p-8 text-center">
+              <div className="flex flex-col items-center justify-center border-t border-[var(--border)] px-5 py-10 text-center">
                 <UserCircle2 className="mb-3 text-[var(--accent)]" size={28} />
                 <p className="font-medium">
                   {members.length === 0

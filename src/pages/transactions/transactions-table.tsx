@@ -14,8 +14,8 @@ export function TransactionsTable<T>({
 }: TransactionsTableProps<T>) {
   return (
     <div
-      data-slot="framed-table"
-      className="mt-4 w-full overflow-hidden rounded-[10px] border border-[var(--border)]"
+      data-slot="table-list"
+      className="w-full overflow-x-auto border-t border-[var(--border)]"
     >
       <DataTable
         table={desktopTable}

@@ -403,8 +403,9 @@ export default function StockAdjustmentPage() {
             ? `${adjustmentsQuery.data.count} catatan tersimpan`
             : 'Daftar perubahan stok toko'
         }
+        flush
       >
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
           <div className="flex flex-col gap-2 sm:flex-row">
             <label className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
               <Search
@@ -510,13 +511,19 @@ export default function StockAdjustmentPage() {
               mobileTable={mobileTable}
               onRowClick={openAdjustmentDetails}
             />
-            <div className="px-3 md:px-4">
-              <div className="hidden md:block">
-                <TablePagination table={table} />
-              </div>
-              <div className="md:hidden">
-                <TablePagination table={mobileTable} />
-              </div>
+            <div className="hidden md:block">
+              <TablePagination
+                table={table}
+                itemLabel="adjustment"
+                itemLabelPlural="adjustments"
+              />
+            </div>
+            <div className="md:hidden">
+              <TablePagination
+                table={mobileTable}
+                itemLabel="adjustment"
+                itemLabelPlural="adjustments"
+              />
             </div>
           </>
         )}
@@ -574,9 +581,7 @@ export default function StockAdjustmentPage() {
               className="mb-2 block text-sm font-medium text-[var(--primary)]"
             >
               Catatan{' '}
-              <span className="font-normal text-[var()]">
-                (opsional)
-              </span>
+              <span className="font-normal text-[var()]">(opsional)</span>
             </label>
             <textarea
               id="adjustment-remarks"

@@ -5,6 +5,7 @@ async function openSessionDetails(
   page: Parameters<typeof installApiMocks>[0],
   viewport?: { width: number; height: number },
   itemCount = 1,
+  closedSession = false,
 ) {
   if (viewport) await page.setViewportSize(viewport);
   await installApiMocks(page, {
@@ -12,7 +13,8 @@ async function openSessionDetails(
     posSessionOpen: true,
   });
 
-  let closed = false;
+  let closed = closedSession;
+  const openedAt = new Date(Date.now() - (25 * 60 + 22) * 60_000).toISOString();
   const session = {
     id: 'test-pos-session',
     storeId: STORE_ID,
@@ -23,11 +25,22 @@ async function openSessionDetails(
       phone: null,
     },
     status: 'active',
-    createdAt: '2026-11-03T08:00:00.000Z',
-    updatedAt: '2026-11-03T08:00:00.000Z',
-    createdBy: { id: 'test-user', username: 'administrator' },
+    openingCash: 150_000,
+    createdAt: openedAt,
+    updatedAt: openedAt,
+    createdBy: {
+      id: 'test-user',
+      username: 'administrator',
+      role: 'admin',
+    },
     closedAt: null as string | null,
-    closedBy: null as { id: string; username: string } | null,
+    closedBy: null as {
+      id: string;
+      username?: string;
+      name?: string;
+      role?: string;
+      user?: { username: string };
+    } | null,
     items: Array.from({ length: itemCount }, (_, index) => {
       const item =
         index === 0
@@ -48,6 +61,17 @@ async function openSessionDetails(
     }),
   };
 
+  if (closedSession) {
+    session.status = 'closed';
+    session.closedAt = new Date().toISOString();
+    session.closedBy = {
+      id: 'test-user',
+      name: 'admin',
+      role: 'admin',
+      user: { username: 'administrator' },
+    };
+  }
+
   await page.route(
     `**/api/v1/store/${STORE_ID}/pos-session*`,
     async (route) => {
@@ -57,8 +81,12 @@ async function openSessionDetails(
       if (request.method() === 'DELETE') {
         closed = true;
         session.status = 'closed';
-        session.closedAt = '2026-11-03T10:00:00.000Z';
-        session.closedBy = { id: 'test-user', username: 'administrator' };
+        session.closedAt = new Date().toISOString();
+        session.closedBy = {
+          id: 'test-user',
+          username: 'administrator',
+          role: 'admin',
+        };
         await route.fulfill({ status: 200, json: {} });
         return;
       }
@@ -80,6 +108,15 @@ async function openSessionDetails(
       });
     },
   );
+  await page.route(
+    `**/api/v1/store/${STORE_ID}/pos-session/current-session`,
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        json: closed ? null : session,
+      });
+    },
+  );
 
   await page.goto('/cashier-sessions');
   await expect(
@@ -88,11 +125,126 @@ async function openSessionDetails(
 }
 
 test.describe('Cashier session detail drawer', () => {
+  test('searches and filters session documents by supported statuses', async ({
+    page,
+  }) => {
+    await openSessionDetails(page);
+    const sessionDocuments = page.locator('[data-slot="section-card"]').filter({
+      has: page.getByRole('heading', {
+        name: 'Session Documents',
+        exact: true,
+      }),
+    });
+
+    const search = sessionDocuments.getByRole('searchbox', {
+      name: 'Cari ID, kasir, catatan',
+    });
+    await search.fill('test-pos');
+    await expect(
+      page
+        .getByRole('row')
+        .filter({ hasText: 'administrator' })
+        .filter({ visible: true }),
+    ).toBeVisible();
+
+    await search.fill('no-matching-session');
+    await expect(
+      sessionDocuments.getByText(
+        'Tidak ada sesi yang sesuai dengan pencarian atau filter.',
+      ),
+    ).toBeVisible();
+    await search.fill('');
+
+    await sessionDocuments.getByText('Ditutup', { exact: true }).click();
+    await expect(
+      sessionDocuments.getByRole('radio', { name: 'Ditutup' }),
+    ).toBeChecked();
+    await expect(
+      sessionDocuments.getByText(
+        'Tidak ada sesi yang sesuai dengan pencarian atau filter.',
+      ),
+    ).toBeVisible();
+
+    await sessionDocuments.getByText('Aktif', { exact: true }).click();
+    await expect(
+      sessionDocuments.getByRole('radio', { name: 'Aktif' }),
+    ).toBeChecked();
+    await expect(
+      page
+        .getByRole('row')
+        .filter({ hasText: 'administrator' })
+        .filter({ visible: true }),
+    ).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await sessionDocuments.scrollIntoViewIfNeeded();
+    await expect(search).toBeVisible();
+    await page.screenshot({
+      path: 'test-results/cashier-session-header-mobile.png',
+    });
+  });
+
+  test('shows active session analytics and opens its details drawer', async ({
+    page,
+  }) => {
+    await openSessionDetails(page);
+
+    await expect(
+      page.getByRole('heading', { name: 'Test store', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText('Sesi Kasir Aktif')).toBeVisible();
+    await expect(
+      page.getByText('Penjualan Tunai (Cash)', { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText(/Rp\s*4\.000/).first()).toBeVisible();
+    await expect(page.getByText(/Rp\s*154\.000/).first()).toBeVisible();
+
+    await page.getByRole('button', { name: 'Rincian' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Session test-pos' }),
+    ).toBeVisible();
+  });
+
+  test('shows operator usernames instead of their roles in session documents', async ({
+    page,
+  }) => {
+    await openSessionDetails(page, undefined, 1, true);
+    const sessionTable = page
+      .locator('[data-slot="section-card"]')
+      .filter({
+        has: page.getByRole('heading', {
+          name: 'Session Documents',
+          exact: true,
+        }),
+      })
+      .locator('table:visible');
+    const sessionRow = sessionTable
+      .getByRole('row')
+      .filter({ hasText: 'administrator' });
+    const headers = await sessionTable.locator('thead th').allTextContents();
+    const openedByIndex = headers.findIndex(
+      (header) => header.trim() === 'Opened by',
+    );
+    const closedByIndex = headers.findIndex(
+      (header) => header.trim() === 'Closed by',
+    );
+
+    expect(openedByIndex).toBeGreaterThanOrEqual(0);
+    expect(closedByIndex).toBeGreaterThanOrEqual(0);
+    await expect(sessionRow.getByRole('cell').nth(openedByIndex)).toHaveText(
+      'administrator',
+    );
+    await expect(sessionRow.getByRole('cell').nth(closedByIndex)).toHaveText(
+      'administrator',
+    );
+    await expect(sessionRow.getByText('admin', { exact: true })).toHaveCount(0);
+  });
+
   test('opens the closing count dialog directly from the active session', async ({
     page,
   }) => {
     await openSessionDetails(page);
-    await page.getByRole('button', { name: 'Close cashier' }).click();
+    await page.getByRole('button', { name: 'Tutup Kasir' }).click();
 
     await expect(
       page.getByRole('heading', { name: 'Count closing stock and cash' }),
@@ -111,7 +263,7 @@ test.describe('Cashier session detail drawer', () => {
     page,
   }) => {
     await openSessionDetails(page);
-    await page.getByRole('button', { name: 'Close cashier' }).click();
+    await page.getByRole('button', { name: 'Tutup Kasir' }).click();
 
     await expect(
       page.getByRole('heading', { name: 'Count closing stock and cash' }),
@@ -148,7 +300,7 @@ test.describe('Cashier session detail drawer', () => {
     page,
   }) => {
     await openSessionDetails(page);
-    await page.getByRole('button', { name: 'Close cashier' }).click();
+    await page.getByRole('button', { name: 'Tutup Kasir' }).click();
     await page.getByRole('button', { name: 'Review counts' }).click();
     await expect(
       page.getByText('Enter a valid real stock count for adonan.'),
@@ -245,12 +397,12 @@ test.describe('Cashier session detail drawer', () => {
       .click();
 
     await expect(
-      page.getByText('Showing 1–5 of 7 matching items'),
+      page.getByText('1–5 of 7 matching items').filter({ visible: true }),
     ).toBeVisible();
     await expect(page.getByText('session item 6')).toHaveCount(0);
     await page.getByLabel('Search session items').fill('session item 7');
     await expect(
-      page.getByText('Showing 1–1 of 1 matching items'),
+      page.getByText('1–1 of 1 matching item').filter({ visible: true }),
     ).toBeVisible();
     await expect(
       page.getByText('session item 7').filter({ visible: true }),
@@ -261,8 +413,10 @@ test.describe('Cashier session detail drawer', () => {
     ).toBeVisible();
 
     await page.getByLabel('Search session items').fill('');
-    await page.getByRole('button', { name: 'Next session items' }).click();
-    await expect(page.getByText('Page 2 of 2')).toBeVisible();
+    await page.getByRole('button', { name: 'Go to next page' }).click();
+    await expect(
+      page.getByText('6–7 of 7 matching items').filter({ visible: true }),
+    ).toBeVisible();
     await expect(
       page.getByText('session item 6').filter({ visible: true }),
     ).toBeVisible();
@@ -300,9 +454,7 @@ test.describe('Cashier session detail drawer', () => {
       countDialog.getByText('1 of 7 items counted', { exact: true }),
     ).toBeVisible();
     await countDialog.getByLabel('Search items to count').fill('');
-    await countDialog
-      .getByRole('button', { name: 'Next session items' })
-      .click();
+    await countDialog.getByRole('button', { name: 'Go to next page' }).click();
     await countDialog
       .getByLabel('Real stock count for session item 6')
       .fill('26');
@@ -311,7 +463,11 @@ test.describe('Cashier session detail drawer', () => {
     await expect(
       countDialog.getByText('Enter a valid real stock count for adonan.'),
     ).toBeVisible();
-    await expect(countDialog.getByText('Page 1 of 2')).toBeVisible();
+    await expect(
+      countDialog
+        .getByText('1–5 of 7 matching items')
+        .filter({ visible: true }),
+    ).toBeVisible();
   });
 
   test('keeps large session item lists usable on mobile', async ({ page }) => {
@@ -323,10 +479,12 @@ test.describe('Cashier session detail drawer', () => {
       .click();
 
     await expect(
-      page.getByText('Showing 1–5 of 7 matching items'),
+      page.getByText('1–5 of 7 matching items').filter({ visible: true }),
     ).toBeVisible();
-    await page.getByRole('button', { name: 'Next session items' }).click();
-    await expect(page.getByText('Page 2 of 2')).toBeVisible();
+    await page.getByRole('button', { name: 'Go to next page' }).click();
+    await expect(
+      page.getByText('6–7 of 7 matching items').filter({ visible: true }),
+    ).toBeVisible();
     await expect(
       page.getByText('session item 6').filter({ visible: true }),
     ).toBeVisible();
@@ -338,9 +496,7 @@ test.describe('Cashier session detail drawer', () => {
     await expect(
       countDialog.getByLabel('Real stock count for session item 6'),
     ).toHaveCount(0);
-    await countDialog
-      .getByRole('button', { name: 'Next session items' })
-      .click();
+    await countDialog.getByRole('button', { name: 'Go to next page' }).click();
     await expect(
       countDialog.getByLabel('Real stock count for session item 6'),
     ).toBeVisible();

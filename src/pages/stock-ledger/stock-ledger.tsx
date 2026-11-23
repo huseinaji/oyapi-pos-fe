@@ -44,9 +44,7 @@ export default function StockLedgerPage() {
           <p className="truncate font-medium text-[var(--primary)]">
             {row.original.item.name}
           </p>
-          <p className="truncate text-xs text-[var()]">
-            {row.original.id}
-          </p>
+          <p className="truncate text-xs text-[var()]">{row.original.id}</p>
         </div>
       ),
     },
@@ -87,7 +85,7 @@ export default function StockLedgerPage() {
       ),
     },
     {
-      header: 'Date',
+      header: () => <div className="text-right">Date</div>,
       accessorKey: 'createdAt',
       enableSorting: false,
       cell: ({ row }) => (
@@ -195,9 +193,10 @@ export default function StockLedgerPage() {
       <SectionCard
         title="Stock Ledger"
         description="Manage the categories assigned to store items."
+        flush
       >
         {query.isError ? (
-          <section className="rounded-[14px] border border-[var(--status-danger)]/30 bg-[var(--status-danger)]/5 px-5 py-8 text-center text-[var(--primary)]">
+          <section className="border-t border-[var(--border)] px-5 py-10 text-center text-[var(--primary)]">
             <p className="font-medium">Unable to load stock movements</p>
             <p className="mt-1 text-sm text-[var(--muted)]">
               Check the inventory service, then retry.
@@ -208,11 +207,11 @@ export default function StockLedgerPage() {
             </AppButton>
           </section>
         ) : query.isLoading ? (
-          <section className="rounded-[14px] border border-[var(--border)] bg-[var(--card)] px-5 py-10 text-center text-sm text-[var(--muted)]">
+          <section className="border-t border-[var(--border)] px-5 py-10 text-center text-sm text-[var(--muted)]">
             Loading movement stream…
           </section>
         ) : ledger.length === 0 ? (
-          <section className="flex flex-col items-center gap-2 rounded-[14px] border border-dashed border-[var(--border-strong)] bg-[var(--card)] px-5 py-12 text-center text-[var(--muted)]">
+          <section className="flex flex-col items-center gap-2 border-t border-[var(--border)] px-5 py-12 text-center text-[var(--muted)]">
             <Boxes size={24} className="text-[var(--accent)]" />
             <p className="font-medium text-[var(--primary)]">
               No stock movements found

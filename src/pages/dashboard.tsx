@@ -44,6 +44,7 @@ import { AppSelect } from '@/components/ui/app-select';
 import { useMeQuery } from '@/lib/auth/auth-store';
 import { useCashierSessionsQuery } from '@/lib/cashier-sessions/cashier-sessions-store';
 import type { CashierSession } from '@/lib/cashier-sessions/cashier-sessions-types';
+import { useDashboardSummaryQuery } from '@/lib/dashboard/dashboard-store';
 
 import {
   filterTransactions,
@@ -174,6 +175,13 @@ export default function Home() {
   const [customFrom, setCustomFrom] = useState(daysAgoIso(29));
 
   const [customTo, setCustomTo] = useState(todayIso());
+
+  const dashboardSummaryQuery = useDashboardSummaryQuery(
+    currentUser?.store?.storeId,
+    period,
+    customFrom,
+    customTo,
+  );
 
   const todayLocalDate = toLocalDateValue(new Date());
   const selectedSession = useMemo(
@@ -379,13 +387,9 @@ export default function Home() {
   const metrics = useMemo(() => {
     const revenue = filteredComplete.reduce((sum, tx) => sum + tx.total, 0);
 
-    const orderCount = filteredComplete.length;
-
     const pendingCount = filteredAll.filter(
       (tx) => tx.status === 'pending',
     ).length;
-
-    const avgOrder = orderCount > 0 ? revenue / orderCount : 0;
 
     const lowStock = products.filter(
       (product) => product.stock > 0 && product.stock <= 5,
@@ -421,10 +425,7 @@ export default function Home() {
           : 0;
 
     return {
-      revenue,
-      orderCount,
       pendingCount,
-      avgOrder,
       lowStock,
       outOfStock,
       revenueDelta,
@@ -466,11 +467,11 @@ export default function Home() {
         eyebrow="Overview"
         title="Dashboard"
         description={
-          transactionsQuery.isLoading
+          dashboardSummaryQuery.isPending
             ? `Loading sales · ${getPeriodLabel(period)}`
-            : transactionsQuery.isError
+            : dashboardSummaryQuery.isError
               ? 'Sales data unavailable'
-              : `${getPeriodLabel(period)} · ${filteredComplete.length} completed sales`
+              : `${getPeriodLabel(period)} · ${dashboardSummaryQuery.data.totalTransaction} transactions`
         }
       />
 
@@ -527,24 +528,31 @@ export default function Home() {
         <KpiCard
           label="Revenue"
           value={
-            transactionsQuery.isLoading
+            dashboardSummaryQuery.isPending
               ? 'Loading…'
-              : transactionsQuery.isError
+              : dashboardSummaryQuery.isError
                 ? 'Unavailable'
-                : formatRp(metrics.revenue, true)
+                : formatRp(dashboardSummaryQuery.data.totalRevenue, true)
           }
           icon={<DollarSign size={20} aria-hidden="true" />}
           trendText={
-            transactionsQuery.isLoading
+            dashboardSummaryQuery.isPending
               ? 'Loading sales'
-              : transactionsQuery.isError
+              : dashboardSummaryQuery.isError
                 ? 'Sales data unavailable'
-                : metrics.revenueDelta >= 0
-                  ? `+${metrics.revenueDelta}% vs previous period`
-                  : `${metrics.revenueDelta}% vs previous period`
+                : transactionsQuery.isLoading
+                  ? 'Loading sales trend'
+                  : transactionsQuery.isError
+                    ? 'Sales trend unavailable'
+                    : metrics.revenueDelta >= 0
+                      ? `+${metrics.revenueDelta}% vs previous period`
+                      : `${metrics.revenueDelta}% vs previous period`
           }
           trendStatus={
-            transactionsQuery.isLoading || transactionsQuery.isError
+            dashboardSummaryQuery.isPending ||
+            dashboardSummaryQuery.isError ||
+            transactionsQuery.isLoading ||
+            transactionsQuery.isError
               ? 'neutral'
               : metrics.revenueDelta >= 0
                 ? 'success'
@@ -556,11 +564,11 @@ export default function Home() {
         <KpiCard
           label="Transactions"
           value={
-            transactionsQuery.isLoading
+            dashboardSummaryQuery.isPending
               ? 'Loading…'
-              : transactionsQuery.isError
+              : dashboardSummaryQuery.isError
                 ? 'Unavailable'
-                : String(metrics.orderCount)
+                : String(dashboardSummaryQuery.data.totalTransaction)
           }
           icon={<ShoppingCart size={20} aria-hidden="true" />}
           iconTone="blue"
@@ -588,11 +596,11 @@ export default function Home() {
         <KpiCard
           label="Avg. order value"
           value={
-            transactionsQuery.isLoading
+            dashboardSummaryQuery.isPending
               ? 'Loading…'
-              : transactionsQuery.isError
+              : dashboardSummaryQuery.isError
                 ? 'Unavailable'
-                : formatRp(metrics.avgOrder, true)
+                : formatRp(dashboardSummaryQuery.data.avgOrderValue, true)
           }
           icon={<TrendingUp size={20} aria-hidden="true" />}
           iconTone="cyan"

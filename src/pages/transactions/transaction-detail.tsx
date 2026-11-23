@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
 import {
@@ -9,6 +9,7 @@ import {
   Receipt,
   CheckCircle2,
   Clock,
+  Pencil,
 } from 'lucide-react';
 import {
   getCoreRowModel,
@@ -30,10 +31,14 @@ import {
 } from '@/components/ui/card';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { formatRp, statusStyles } from '@/lib/transaction-utils';
-import type { TransactionItem } from '@/lib/transaction/transaction-types';
+import type {
+  TransactionItem,
+  UpdateSalesInvoiceDto,
+} from '@/lib/transaction/transaction-types';
 import {
   useCompleteTransactionMutation,
   useTransactionQuery,
+  useUpdateTransactionMutation,
 } from '@/lib/transaction/transaction-store';
 
 // ---------------------------------------------------------------------------
@@ -44,6 +49,8 @@ function unitPrice(total: number, qty: number): number {
   return qty > 0 ? Math.round(total / qty) : 0;
 }
 
+type UpdateSalesInvoiceForm = Required<UpdateSalesInvoiceDto>;
+
 // ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
@@ -52,6 +59,8 @@ export default function TransactionDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const transactionQuery = useTransactionQuery(id);
   const completeTransMutation = useCompleteTransactionMutation();
+  const updateTransactionMutation = useUpdateTransactionMutation();
+  const [isEditing, setIsEditing] = useState(false);
   const transaction = transactionQuery.data;
 
   if (transactionQuery.isLoading) {
@@ -88,6 +97,21 @@ export default function TransactionDetailPage() {
     }
   };
 
+  const handleUpdate = async (body: UpdateSalesInvoiceForm) => {
+    try {
+      await updateTransactionMutation.mutateAsync({ id: transaction.id, body });
+      setIsEditing(false);
+      toast.success('Invoice updated', {
+        description: `${body.customer} · ${body.paymentMethod.toUpperCase()}`,
+      });
+    } catch (error) {
+      toast.error('Failed to update invoice', {
+        description:
+          error instanceof Error ? error.message : 'Please try again.',
+      });
+    }
+  };
+
   const isCompleting = completeTransMutation.isPending;
   const isCash = transaction.paymentMethod === 'cash';
 
@@ -105,6 +129,12 @@ export default function TransactionDetailPage() {
                 <span className="ml-2">Back</span>
               </AppButton>
             </Link>
+            {!isEditing && (
+              <AppButton variant="inverted" onClick={() => setIsEditing(true)}>
+                <Pencil size={14} />
+                <span className="ml-2">Edit invoice</span>
+              </AppButton>
+            )}
             {transaction.status === 'pending' && (
               <AppButton
                 variant="inverted"
@@ -134,28 +164,41 @@ export default function TransactionDetailPage() {
         </div>
       </PageHeader>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Transaction information</CardTitle>
-          <CardDescription>
-            Reference, payment, and processing details.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup className="!grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2 xl:grid-cols-3">
-            <InfoField label="Invoice number">{transaction.invoice}</InfoField>
-            <InfoField label="Customer">{transaction.customer}</InfoField>
-            <InfoField label="Payment method">
-              <span className="flex items-center gap-2">
-                {isCash ? <Banknote size={16} /> : <QrCode size={16} />}
-                {isCash ? 'Cash' : 'QRIS'}
-              </span>
-            </InfoField>
-            <InfoField label="Cashier">{transaction.cashier}</InfoField>
-            <InfoField label="Date & time">{transaction.date}</InfoField>
-          </FieldGroup>
-        </CardContent>
-      </Card>
+      {isEditing ? (
+        <InvoiceEditForm
+          invoice={transaction.invoice}
+          customer={transaction.customer}
+          paymentMethod={transaction.paymentMethod}
+          isSaving={updateTransactionMutation.isPending}
+          onCancel={() => setIsEditing(false)}
+          onSubmit={(body) => void handleUpdate(body)}
+        />
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle>Transaction information</CardTitle>
+            <CardDescription>
+              Reference, payment, and processing details.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup className="!grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2 xl:grid-cols-3">
+              <InfoField label="Invoice number">
+                {transaction.invoice}
+              </InfoField>
+              <InfoField label="Customer">{transaction.customer}</InfoField>
+              <InfoField label="Payment method">
+                <span className="flex items-center gap-2">
+                  {isCash ? <Banknote size={16} /> : <QrCode size={16} />}
+                  {isCash ? 'Cash' : 'QRIS'}
+                </span>
+              </InfoField>
+              <InfoField label="Cashier">{transaction.cashier}</InfoField>
+              <InfoField label="Date & time">{transaction.date}</InfoField>
+            </FieldGroup>
+          </CardContent>
+        </Card>
+      )}
 
       {/* ── Main content ── */}
       <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
@@ -263,6 +306,129 @@ export default function TransactionDetailPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+function InvoiceEditForm({
+  invoice,
+  customer,
+  paymentMethod,
+  isSaving,
+  onCancel,
+  onSubmit,
+}: {
+  invoice: string;
+  customer: string;
+  paymentMethod: UpdateSalesInvoiceForm['paymentMethod'];
+  isSaving: boolean;
+  onCancel: () => void;
+  onSubmit: (body: UpdateSalesInvoiceForm) => void;
+}) {
+  const [formCustomer, setFormCustomer] = useState(customer);
+  const [formPaymentMethod, setFormPaymentMethod] = useState(paymentMethod);
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    onSubmit({
+      customer: formCustomer.trim(),
+      paymentMethod: formPaymentMethod,
+    });
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Edit invoice</CardTitle>
+        <CardDescription>
+          Update the customer or payment method. Invoice number, items, and
+          total remain unchanged.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form className="space-y-5" onSubmit={handleSubmit}>
+          <FieldGroup className="!grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="invoice-number">Invoice number</FieldLabel>
+              <input
+                id="invoice-number"
+                value={invoice}
+                readOnly
+                className="h-11 w-full rounded-[12px] border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 text-sm text-[var(--muted)]"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="invoice-customer">Customer</FieldLabel>
+              <input
+                id="invoice-customer"
+                name="customer"
+                autoComplete="name"
+                maxLength={100}
+                required
+                value={formCustomer}
+                disabled={isSaving}
+                onChange={(event) => setFormCustomer(event.target.value)}
+                className="h-11 w-full rounded-[12px] border border-[var(--border)] bg-[var(--card)] px-3.5 text-sm text-[var(--primary)] outline-none transition focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/20"
+              />
+            </Field>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium text-[var(--primary)]">
+                Payment method
+              </legend>
+              <div className="grid grid-cols-2 gap-3">
+                {(
+                  [
+                    ['cash', 'Cash', Banknote],
+                    ['qris', 'QRIS', QrCode],
+                  ] as const
+                ).map(([method, label, Icon]) => (
+                  <label
+                    key={method}
+                    className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-[12px] border px-3.5 py-2 text-sm font-medium transition focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/20 ${
+                      formPaymentMethod === method
+                        ? 'border-[var(--accent)] bg-[var(--surface-accent)] text-[var(--accent)]'
+                        : 'border-[var(--border)] bg-[var(--card)] text-[var(--primary)] hover:bg-[var(--surface-muted)]'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value={method}
+                      checked={formPaymentMethod === method}
+                      disabled={isSaving}
+                      onChange={() => setFormPaymentMethod(method)}
+                      className="accent-[var(--accent)]"
+                    />
+                    <Icon size={16} aria-hidden="true" />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </FieldGroup>
+          <div className="flex flex-col-reverse gap-2 border-t border-[var(--border)] pt-4 sm:flex-row sm:justify-end">
+            <AppButton
+              variant="secondary"
+              onClick={onCancel}
+              disabled={isSaving}
+            >
+              Cancel
+            </AppButton>
+            <AppButton
+              type="submit"
+              variant="primary"
+              disabled={
+                isSaving ||
+                !formCustomer.trim() ||
+                (formCustomer === customer &&
+                  formPaymentMethod === paymentMethod)
+              }
+            >
+              {isSaving ? 'Saving…' : 'Save changes'}
+            </AppButton>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 

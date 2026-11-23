@@ -1,11 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Clock, LogIn, LogOut, Package, Plus, Trash2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  Eye,
+  LogIn,
+  LogOut,
+  Package,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { AppButton } from '@/components/ui/app-button';
 import { AppDialog } from '@/components/ui/app-dialog';
+import { Input } from '@/components/ui/input';
 import { AppSelect } from '@/components/ui/app-select';
 import { PageHeader } from '@/components/ui/page-header';
 import { SectionCard } from '@/components/ui/section-card';
+import { Separator } from '@/components/ui/separator';
 import {
   Table,
   TableBody,
@@ -17,6 +28,8 @@ import {
 import { useMeQuery } from '@/lib/auth/auth-store';
 import { useProductsQuery } from '@/lib/product/product-store';
 import {
+  useCashierCurrentSessionQuery,
+  useCashierSessionsQuery,
   useCashierSessionsPageQuery,
   useCloseCashierSessionMutation,
   useOpenCashierSessionMutation,
@@ -37,12 +50,25 @@ import {
 import { ITEM_TYPE_OPTIONS } from '@/lib/product/product-types';
 import { TablePagination } from '@/components/ui/table-pagination';
 import { formatRp } from '@/lib/transaction-utils';
+import { useGetCurrentStoreQuery } from '@/lib/stores/store-store';
+import { useTransactionsQuery } from '@/lib/transaction/transaction-store';
 
 type OpeningStockRow = {
   id: number;
   itemId: string;
   quantity: string;
 };
+
+type SessionStatusFilter = 'all' | 'active' | 'closed';
+
+const SESSION_STATUS_OPTIONS: {
+  value: SessionStatusFilter;
+  label: string;
+}[] = [
+  { value: 'all', label: 'Semua' },
+  { value: 'active', label: 'Aktif' },
+  { value: 'closed', label: 'Ditutup' },
+];
 
 function formatDate(value?: string): string {
   if (!value) return '—';
@@ -52,31 +78,127 @@ function formatDate(value?: string): string {
   }).format(new Date(value));
 }
 
+function formatSessionDuration(startAt: string, now: number): string {
+  const start = new Date(startAt).getTime();
+  if (!Number.isFinite(start) || now < start) return '—';
+
+  const totalMinutes = Math.floor((now - start) / 60000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+
+  return hours > 0 ? `${hours}j ${minutes}m` : `${minutes}m`;
+}
+
 export default function CashierSessionsPage() {
   const { data: user } = useMeQuery();
   const storeId = user?.store?.storeId;
+  const isStoreAdmin = user?.store?.role === 'admin';
+  const currentStoreQuery = useGetCurrentStoreQuery();
+  const [sessionSearch, setSessionSearch] = useState('');
+  const [sessionStatusFilter, setSessionStatusFilter] =
+    useState<SessionStatusFilter>('all');
   const [sessionPagination, setSessionPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: 10,
   });
+  const normalizedSessionSearch = sessionSearch.trim().toLowerCase();
+  const isSearchingSessions = Boolean(normalizedSessionSearch);
+  const sessionStatusQuery =
+    sessionStatusFilter === 'all' ? {} : { status: sessionStatusFilter };
   const productsQuery = useProductsQuery();
   const sessionsQuery = useCashierSessionsPageQuery(
     storeId,
     sessionPagination.pageIndex + 1,
     sessionPagination.pageSize,
+    sessionStatusQuery,
+    { enabled: isStoreAdmin },
   );
-  const activeSessionQuery = useCashierSessionsPageQuery(storeId, 1, 1, {
-    status: 'active',
+  const allSessionsQuery = useCashierSessionsQuery(storeId, {
+    enabled: isStoreAdmin,
   });
+  const activeSessionQuery = useCashierCurrentSessionQuery(storeId);
   const openMutation = useOpenCashierSessionMutation(storeId);
   const closeMutation = useCloseCashierSessionMutation(storeId);
-  const sessions = sessionsQuery.data?.rows ?? [];
-  const totalSessions = sessionsQuery.data?.count ?? 0;
-  const activeSession = activeSessionQuery.data?.rows.find(
-    (session) => session.status === 'OPEN',
+  const matchingSessions = useMemo(() => {
+    if (!normalizedSessionSearch) return [];
+
+    return (allSessionsQuery.data ?? []).filter((session) => {
+      const matchesStatus =
+        sessionStatusFilter === 'all' ||
+        (sessionStatusFilter === 'active' && session.status === 'OPEN') ||
+        (sessionStatusFilter === 'closed' && session.status === 'CLOSED');
+      const searchableText = [
+        session.id,
+        session.openedBy.username,
+        session.closer?.username,
+        session.remarks,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+      return matchesStatus && searchableText.includes(normalizedSessionSearch);
+    });
+  }, [allSessionsQuery.data, normalizedSessionSearch, sessionStatusFilter]);
+  const totalSessions = isSearchingSessions
+    ? matchingSessions.length
+    : (sessionsQuery.data?.count ?? 0);
+  const sessions = useMemo(
+    () =>
+      isSearchingSessions
+        ? matchingSessions.slice(
+            sessionPagination.pageIndex * sessionPagination.pageSize,
+            (sessionPagination.pageIndex + 1) * sessionPagination.pageSize,
+          )
+        : (sessionsQuery.data?.rows ?? []),
+    [
+      isSearchingSessions,
+      matchingSessions,
+      sessionPagination.pageIndex,
+      sessionPagination.pageSize,
+      sessionsQuery.data?.rows,
+    ],
   );
+  const sessionListIsLoading = isSearchingSessions
+    ? allSessionsQuery.isLoading
+    : sessionsQuery.isLoading;
+  const sessionListIsError = isSearchingSessions
+    ? allSessionsQuery.isError
+    : sessionsQuery.isError;
+  const sessionListHasData = isSearchingSessions
+    ? allSessionsQuery.data !== undefined
+    : sessionsQuery.data !== undefined;
+  const hasSessionFilters =
+    isSearchingSessions || sessionStatusFilter !== 'all';
+  const activeSession = activeSessionQuery.data ?? undefined;
+  const transactionsQuery = useTransactionsQuery(
+    { posSessionId: activeSession?.id },
+    { enabled: Boolean(activeSession?.id) },
+  );
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
+  const salesSummary = useMemo(
+    () =>
+      (transactionsQuery.data ?? []).reduce(
+        (summary, transaction) => {
+          if (transaction.status === 'complete') {
+            summary.total += transaction.total;
+            summary[transaction.paymentMethod] += transaction.total;
+          }
+          return summary;
+        },
+        { total: 0, cash: 0, qris: 0 },
+      ),
+    [transactionsQuery.data],
+  );
+  const salesAvailable =
+    !transactionsQuery.isLoading && !transactionsQuery.isError;
+  const estimatedCash =
+    activeSession?.openingCash === undefined || !salesAvailable
+      ? undefined
+      : activeSession.openingCash + salesSummary.cash;
+  console.log(user?.store?.role)
   const canCloseSession = Boolean(
-    user && activeSession?.openedBy.userId === user.sub,
+    user?.store?.role === 'admin' || activeSession?.openedBy.userId === user?.sub,
   );
   const [openingDialogOpen, setOpeningDialogOpen] = useState(false);
   const [documentSession, setDocumentSession] = useState<CashierSession | null>(
@@ -90,7 +212,16 @@ export default function CashierSessionsPage() {
   );
   const openingRowId = useRef(0);
   useEffect(() => {
-    if (!sessionsQuery.data) return;
+    if (!activeSession?.id) return;
+
+    const intervalId = window.setInterval(
+      () => setCurrentTime(Date.now()),
+      60_000,
+    );
+    return () => window.clearInterval(intervalId);
+  }, [activeSession?.id]);
+  useEffect(() => {
+    if (!sessionListHasData) return;
     const lastPageIndex = Math.max(
       0,
       Math.ceil(totalSessions / sessionPagination.pageSize) - 1,
@@ -102,7 +233,17 @@ export default function CashierSessionsPage() {
         pageIndex: lastPageIndex,
       }));
     }
-  }, [sessionPagination.pageIndex, sessionPagination.pageSize, totalSessions]);
+  }, [
+    sessionListHasData,
+    sessionPagination.pageIndex,
+    sessionPagination.pageSize,
+    totalSessions,
+  ]);
+  const resetSessionFilters = () => {
+    setSessionSearch('');
+    setSessionStatusFilter('all');
+    setSessionPagination((current) => ({ ...current, pageIndex: 0 }));
+  };
   const sessionColumns = useMemo<ColumnDef<CashierSession>[]>(
     () => [
       {
@@ -356,136 +497,365 @@ export default function CashierSessionsPage() {
         description="Open and close the store's POS session, then review recorded cash and stock counts."
       />
 
-      <SectionCard title="Current session">
-        {activeSessionQuery.isLoading ? (
-          <p className="py-5 text-sm text-[var(--muted)]">
-            Loading cashier session...
-          </p>
-        ) : activeSessionQuery.isError ? (
-          <div className="flex flex-col items-start gap-3 py-4">
-            <p className="text-sm text-[var(--status-danger)]">
-              Unable to load cashier documents.
-            </p>
-            <AppButton
-              variant="secondary"
-              onClick={() => void activeSessionQuery.refetch()}
-            >
-              Retry
-            </AppButton>
-          </div>
-        ) : activeSession ? (
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Info
-                icon={Clock}
-                label="Opened at"
-                value={formatDate(activeSession.openedAt)}
-              />
-              <Info
-                icon={LogIn}
-                label="Opened by"
-                value={activeSession.openedBy.username}
-              />
-              <Info
-                icon={Package}
-                label="Starting items"
-                value={String(activeSession.openingStock.length)}
-              />
-              <Info
-                icon={Clock}
-                label="Starting cash"
-                value={
-                  activeSession.openingCash === undefined
-                    ? '—'
-                    : formatRp(activeSession.openingCash)
-                }
-              />
+      {activeSession &&
+      !activeSessionQuery.isLoading &&
+      !activeSessionQuery.isError ? (
+        <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
+          <section
+            aria-labelledby="active-session-store"
+            className="flex min-w-0 flex-col justify-between gap-5 rounded-xl border border-[var(--border)] bg-[var(--card)] p-5"
+          >
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-xs font-semibold text-[var(--status-success)]">
+                  <CheckCircle2 size={15} aria-hidden="true" />
+                  <span>Sesi Kasir Aktif</span>
+                  <span aria-hidden="true" className="text-[var(--muted)]">
+                    ·
+                  </span>
+                  <span className="font-mono text-[var(--muted)]">
+                    {activeSession.id.slice(0, 8).toUpperCase()}
+                  </span>
+                </p>
+                <h2
+                  id="active-session-store"
+                  className="mt-2 break-words text-xl font-semibold text-[var(--heading)] sm:text-2xl"
+                >
+                  {currentStoreQuery.data?.name ??
+                    (currentStoreQuery.isLoading
+                      ? 'Memuat toko…'
+                      : 'Nama toko tidak tersedia')}
+                </h2>
+                {currentStoreQuery.isError && (
+                  <div
+                    className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--status-danger)]"
+                    role="alert"
+                  >
+                    <span>Nama toko gagal dimuat.</span>
+                    <AppButton
+                      variant="secondary"
+                      onClick={() => void currentStoreQuery.refetch()}
+                    >
+                      Coba lagi
+                    </AppButton>
+                  </div>
+                )}
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--muted)] sm:text-sm">
+                  <span>Dibuka {formatDate(activeSession.openedAt)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Oleh {activeSession.openedBy.username}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Durasi{' '}
+                    {formatSessionDuration(activeSession.openedAt, currentTime)}
+                  </span>
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <AppButton
+                  variant="secondary"
+                  onClick={() => {
+                    setDocumentSession(activeSession);
+                    setDocumentDrawerOpen(true);
+                  }}
+                >
+                  <Eye size={14} aria-hidden="true" />
+                  <span className="ml-2">Rincian</span>
+                </AppButton>
+                <AppButton
+                  disabled={!canCloseSession || closeMutation.isPending}
+                  onClick={() => {
+                    setDocumentSession(activeSession);
+                    setDocumentDrawerOpen(false);
+                    setClosingDialogOpen(true);
+                  }}
+                >
+                  <LogOut size={14} aria-hidden="true" />
+                  <span className="ml-2">
+                    {closeMutation.isPending ? 'Menutup Kasir…' : 'Tutup Kasir'}
+                  </span>
+                </AppButton>
+              </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <AppButton
-                variant="inverted"
-                disabled={!canCloseSession || closeMutation.isPending}
-                onClick={() => {
-                  setDocumentSession(activeSession);
-                  setDocumentDrawerOpen(false);
-                  setClosingDialogOpen(true);
-                }}
+
+            <Separator className="bg-[var(--border)]" />
+
+            <dl className="grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="min-w-0">
+                <dt className="text-xs text-[var(--muted)]">Estimasi Kas</dt>
+                <dd className="mt-1 text-lg font-semibold tabular-nums text-[var(--heading)]">
+                  {estimatedCash === undefined ? '—' : formatRp(estimatedCash)}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-[var(--muted)]">Modal Awal</dt>
+                <dd className="mt-1 text-lg font-semibold tabular-nums text-[var(--heading)]">
+                  {activeSession.openingCash === undefined
+                    ? '—'
+                    : formatRp(activeSession.openingCash)}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-[var(--muted)]">Penjualan</dt>
+                <dd className="mt-1 text-lg font-semibold tabular-nums text-[var(--heading)]">
+                  {salesAvailable ? formatRp(salesSummary.total) : '—'}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-xs text-[var(--muted)]">Starting Items</dt>
+                <dd className="mt-1 text-lg font-semibold tabular-nums text-[var(--heading)]">
+                  {activeSession.openingStock.length} item
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <section
+            aria-labelledby="session-payment-title"
+            className="flex min-w-0 flex-col rounded-xl border border-[var(--border)] bg-[var(--card)] p-5"
+          >
+            <h2
+              id="session-payment-title"
+              className="text-sm font-medium text-[var(--primary)]"
+            >
+              Komposisi Pembayaran Sesi
+            </h2>
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--heading)]">
+              {salesAvailable ? formatRp(salesSummary.total) : '—'}
+            </p>
+
+            <Separator className="my-4 bg-[var(--border)]" />
+
+            <dl className="flex flex-col gap-3 text-xs sm:text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-[var(--muted)]">Penjualan Tunai (Cash)</dt>
+                <dd className="shrink-0 font-semibold tabular-nums text-[var(--primary)]">
+                  {salesAvailable ? formatRp(salesSummary.cash) : '—'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-[var(--muted)]">QRIS &amp; Transfer</dt>
+                <dd className="shrink-0 font-semibold tabular-nums text-[var(--primary)]">
+                  {salesAvailable ? formatRp(salesSummary.qris) : '—'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-[var(--muted)]">Laci = Modal + Tunai</dt>
+                <dd className="shrink-0 font-semibold tabular-nums text-[var(--heading)]">
+                  {estimatedCash === undefined ? '—' : formatRp(estimatedCash)}
+                </dd>
+              </div>
+            </dl>
+
+            <Separator className="my-4 bg-[var(--border)]" />
+
+            <p className="text-xs leading-relaxed text-[var(--muted)]">
+              Stok bin dikelola otomatis dari item selama sesi berjalan dan
+              disinkronkan saat penutupan kasir.
+            </p>
+
+            {transactionsQuery.isError && (
+              <div
+                className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--status-danger)]"
+                role="alert"
               >
-                <LogOut size={15} />
-                <span className="ml-2 ">Close cashier</span>
+                <span>
+                  Ringkasan penjualan gagal dimuat
+                  {transactionsQuery.error instanceof Error
+                    ? `: ${transactionsQuery.error.message}`
+                    : '.'}
+                </span>
+                <AppButton
+                  variant="secondary"
+                  onClick={() => void transactionsQuery.refetch()}
+                >
+                  Coba lagi
+                </AppButton>
+              </div>
+            )}
+          </section>
+        </div>
+      ) : (
+        <SectionCard title="Current session">
+          {activeSessionQuery.isLoading ? (
+            <p className="py-5 text-sm text-[var(--muted)]">
+              Loading cashier session...
+            </p>
+          ) : activeSessionQuery.isError ? (
+            <div className="flex flex-col items-start gap-3 py-4">
+              <p className="text-sm text-[var(--status-danger)]">
+                Unable to load cashier documents.
+              </p>
+              <AppButton
+                variant="secondary"
+                onClick={() => void activeSessionQuery.refetch()}
+              >
+                Retry
               </AppButton>
             </div>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="font-medium">No cashier session is open</p>
-              <p className="mt-1 text-sm text-[var(--muted)]">
-                Add the starting cash amount. Opening stock counts are optional.
-              </p>
+          ) : (
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="font-medium">No cashier session is open</p>
+                <p className="mt-1 text-sm text-[var(--muted)]">
+                  Add the starting cash amount. Opening stock counts are
+                  optional.
+                </p>
+              </div>
+              <AppButton
+                onClick={() => setOpeningDialogOpen(true)}
+                disabled={!storeId || openMutation.isPending}
+              >
+                <LogIn size={15} />
+                <span className="ml-2">Open cashier</span>
+              </AppButton>
             </div>
-            <AppButton
-              onClick={() => setOpeningDialogOpen(true)}
-              disabled={!storeId || openMutation.isPending}
-            >
-              <LogIn size={15} />
-              <span className="ml-2">Open cashier</span>
-            </AppButton>
-          </div>
-        )}
-      </SectionCard>
+          )}
+        </SectionCard>
+      )}
 
-      <SectionCard
-        title="Session documents"
-        description="Opening and closing records for this store."
-      >
-        {totalSessions === 0 ? (
-          <p className="py-8 text-center text-sm text-[var(--muted)]">
-            No cashier documents yet.
-          </p>
-        ) : (
-          <>
-            <DataTable
-              table={sessionsTable}
-              onRowClick={openSessionDetails}
-              rowClassName="hover:bg-[var(--surface-accent)]/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
-              containerClassName="hidden overflow-x-auto rounded-[10px] border border-[var(--border)] md:block"
-              tableClassName="min-w-[1080px]"
-            />
-            <DataTable
-              table={mobileSessionsTable}
-              onRowClick={openSessionDetails}
-              rowClassName="hover:bg-[var(--surface-accent)]/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
-              containerClassName="overflow-hidden rounded-[10px] border border-[var(--border)] md:hidden"
-              tableClassName="table-auto"
-            />
-            <TablePagination
-              table={sessionsTable}
-              className="hidden px-0 md:flex"
-              pagination={sessionPagination}
-              totalItems={totalSessions}
-              onPageChange={(pageIndex) =>
-                setSessionPagination((current) => ({ ...current, pageIndex }))
-              }
-              onPageSizeChange={(pageSize) =>
-                setSessionPagination({ pageIndex: 0, pageSize })
-              }
-            />
-            <TablePagination
-              table={mobileSessionsTable}
-              className="px-0 md:hidden"
-              pagination={sessionPagination}
-              totalItems={totalSessions}
-              onPageChange={(pageIndex) =>
-                setSessionPagination((current) => ({ ...current, pageIndex }))
-              }
-              onPageSizeChange={(pageSize) =>
-                setSessionPagination({ pageIndex: 0, pageSize })
-              }
-            />
-          </>
-        )}
-      </SectionCard>
+      {isStoreAdmin && (
+        <SectionCard
+          title="Session Documents"
+          description={`Rekam jejak pembukaan, penutupan, dan selisih kas untuk ${currentStoreQuery.data?.name ?? 'toko ini'}.`}
+          flush
+          actionStackOnMobile
+          action={
+            <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:items-center xl:w-auto">
+              <label className="relative block w-full min-w-0 sm:w-[210px]">
+                <Search
+                  size={15}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+                />
+                <Input
+                  type="search"
+                  aria-label="Cari ID, kasir, catatan"
+                  placeholder="Cari ID, kasir, catatan..."
+                  value={sessionSearch}
+                  onChange={(event) => {
+                    setSessionSearch(event.target.value);
+                    setSessionPagination((current) => ({
+                      ...current,
+                      pageIndex: 0,
+                    }));
+                  }}
+                  className="h-9 rounded-xl border-[var(--border)] pl-9 text-sm"
+                />
+              </label>
+              <fieldset className="flex w-full shrink-0 items-center rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-1 sm:w-auto">
+                <legend className="sr-only">Status sesi</legend>
+                {SESSION_STATUS_OPTIONS.map(({ value, label }) => (
+                  <label key={value} className="relative flex-1 sm:flex-none">
+                    <input
+                      type="radio"
+                      name="cashier-session-status"
+                      value={value}
+                      checked={sessionStatusFilter === value}
+                      onChange={() => {
+                        setSessionStatusFilter(value);
+                        setSessionPagination((current) => ({
+                          ...current,
+                          pageIndex: 0,
+                        }));
+                      }}
+                      className="peer sr-only"
+                    />
+                    <span className="flex min-h-8 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg px-3 text-xs font-medium text-[var(--muted)] transition-colors peer-checked:bg-[var(--card)] peer-checked:text-[var(--heading)] peer-checked:shadow-sm peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent)]">
+                      {label}
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            </div>
+          }
+        >
+          {sessionListIsLoading ? (
+            <p className="border-t border-[var(--border)] px-5 py-8 text-center text-sm text-[var(--muted)]">
+              Memuat sesi kasir...
+            </p>
+          ) : sessionListIsError ? (
+            <div
+              className="flex flex-col items-center gap-3 border-t border-[var(--border)] px-5 py-8 text-center"
+              role="alert"
+            >
+              <p className="text-sm text-[var(--status-danger)]">
+                Gagal memuat dokumen sesi kasir.
+              </p>
+              <AppButton
+                variant="secondary"
+                onClick={() =>
+                  void (isSearchingSessions
+                    ? allSessionsQuery.refetch()
+                    : sessionsQuery.refetch())
+                }
+              >
+                Coba lagi
+              </AppButton>
+            </div>
+          ) : totalSessions === 0 ? (
+            <div className="flex flex-col items-center gap-3 border-t border-[var(--border)] px-5 py-8 text-center">
+              <p className="text-sm text-[var(--muted)]">
+                {hasSessionFilters
+                  ? 'Tidak ada sesi yang sesuai dengan pencarian atau filter.'
+                  : 'No cashier documents yet.'}
+              </p>
+              {hasSessionFilters && (
+                <AppButton variant="secondary" onClick={resetSessionFilters}>
+                  Reset filter
+                </AppButton>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="border-t border-[var(--border)]">
+                <DataTable
+                  table={sessionsTable}
+                  onRowClick={openSessionDetails}
+                  rowClassName="hover:bg-[var(--surface-accent)]/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+                  containerClassName="hidden overflow-x-auto md:block"
+                  tableClassName="min-w-[1080px]"
+                />
+                <DataTable
+                  table={mobileSessionsTable}
+                  onRowClick={openSessionDetails}
+                  rowClassName="hover:bg-[var(--surface-accent)]/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
+                  containerClassName="overflow-x-auto md:hidden"
+                  tableClassName="table-auto"
+                />
+              </div>
+              <TablePagination
+                table={sessionsTable}
+                className="hidden md:flex"
+                pagination={sessionPagination}
+                totalItems={totalSessions}
+                onPageChange={(pageIndex) =>
+                  setSessionPagination((current) => ({ ...current, pageIndex }))
+                }
+                onPageSizeChange={(pageSize) =>
+                  setSessionPagination({ pageIndex: 0, pageSize })
+                }
+                itemLabel="session"
+                itemLabelPlural="sessions"
+              />
+              <TablePagination
+                table={mobileSessionsTable}
+                className="md:hidden"
+                pagination={sessionPagination}
+                totalItems={totalSessions}
+                onPageChange={(pageIndex) =>
+                  setSessionPagination((current) => ({ ...current, pageIndex }))
+                }
+                onPageSizeChange={(pageSize) =>
+                  setSessionPagination({ pageIndex: 0, pageSize })
+                }
+                itemLabel="session"
+                itemLabelPlural="sessions"
+              />
+            </>
+          )}
+        </SectionCard>
+      )}
 
       <AppDialog
         open={openingDialogOpen}
@@ -533,7 +903,7 @@ export default function CashierSessionsPage() {
               </AppButton>
             </div>
           )}
-          <div className="overflow-hidden rounded-[10px] border border-[var(--border)]">
+          <div className="overflow-x-auto border-y border-[var(--border)]">
             <Table className="w-full table-fixed">
               <TableHeader className="bg-[var(--surface-muted)]">
                 <TableRow>
@@ -700,26 +1070,6 @@ export default function CashierSessionsPage() {
           onCloseSession={(values) => void handleCloseCashier(values)}
         />
       )}
-    </div>
-  );
-}
-
-function Info({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof Clock;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="flex items-start gap-2.5">
-      <Icon size={16} className="mt-0.5 text-[var(--accent)]" />
-      <div>
-        <p className="text-xs text-[var(--muted)]">{label}</p>
-        <p className="mt-0.5 text-sm font-medium">{value}</p>
-      </div>
     </div>
   );
 }

@@ -85,6 +85,8 @@ test.describe('Transactions page', () => {
     });
     const timestamp = new Date('2026-10-25T18:30:00.000Z');
     const expectedTableDate = new Intl.DateTimeFormat('id-ID', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
       timeZone: 'Asia/Jakarta',
     }).format(timestamp);
     await expect(transactionRow.getByRole('cell').nth(5)).toHaveText(
@@ -206,6 +208,61 @@ test.describe('Transactions page', () => {
     await expect(orderCount(page)).toHaveText('25');
     await expect(
       page.getByRole('button', { name: 'Actions for INV-DAY-24' }),
+    ).toBeVisible();
+  });
+
+  test('updates customer and payment method on the invoice detail page', async ({
+    page,
+  }) => {
+    const writes = await installApiMocks(page, { authenticated: true });
+    await page.goto('/transactions/transaction-today');
+    await expect(
+      page.getByRole('heading', { name: 'Walk-in Customer' }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Edit invoice' }).click();
+    await page.getByLabel('Customer', { exact: true }).fill('Coffee buyer');
+    await page.getByRole('radio', { name: 'QRIS' }).check();
+
+    const updateRequest = page.waitForRequest(
+      (request) =>
+        request.method() === 'PATCH' &&
+        new URL(request.url()).pathname ===
+          '/api/v1/store/test-store/invoice/transaction-today',
+    );
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await updateRequest;
+
+    expect(writes).toContainEqual({
+      method: 'PATCH',
+      path: '/api/v1/store/test-store/invoice/transaction-today',
+      body: { customer: 'Coffee buyer', paymentMethod: 'qris' },
+    });
+    await expect(
+      page.getByRole('heading', { name: 'Coffee buyer' }),
+    ).toBeVisible();
+    await expect(page.getByText('QRIS', { exact: true })).toBeVisible();
+  });
+
+  test('keeps the edit form open and shows the API error when update fails', async ({
+    page,
+  }) => {
+    await installApiMocks(page, {
+      authenticated: true,
+      saveStatus: 500,
+    });
+    await page.goto('/transactions/transaction-today');
+    await page.getByRole('button', { name: 'Edit invoice' }).click();
+    await page.getByLabel('Customer', { exact: true }).fill('Coffee buyer');
+    await page.getByRole('radio', { name: 'QRIS' }).check();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+
+    await expect(page.getByText('Failed to update invoice')).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Save changes' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Walk-in Customer' }),
     ).toBeVisible();
   });
 });

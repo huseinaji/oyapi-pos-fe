@@ -14,7 +14,7 @@ export function ItemsTable({
   onRowClick,
 }: ItemsTableProps) {
   return (
-    <div className="w-full border-t border-[var(--border)]">
+    <div className="w-full overflow-x-auto border-t border-[var(--border)]">
       <DataTable
         table={desktopTable}
         onRowClick={onRowClick}

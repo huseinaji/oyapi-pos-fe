@@ -9,7 +9,7 @@ import type {
   NavItem,
 } from '@/configs/navConfig';
 import type { AuthUser } from '@/lib/auth/auth-store';
-import { useCashierSessionsQuery } from '@/lib/cashier-sessions/cashier-sessions-store';
+import { useCashierCurrentSessionQuery } from '@/lib/cashier-sessions/cashier-sessions-store';
 import { useGetCurrentStoreQuery } from '@/lib/stores/store-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import {
@@ -278,12 +278,11 @@ export default function Sidebar({ currentUser }: SidebarProps) {
   const iconOnly = !isMobile && state === 'collapsed';
   const { settings } = useSettingsStore();
   const storeQuery = useGetCurrentStoreQuery();
-  const cashierSessionsQuery = useCashierSessionsQuery(
+  const cashierCurrentSessionQuery = useCashierCurrentSessionQuery(
     currentUser?.store?.storeId,
   );
-  const cashierSessionAvailable = Boolean(
-    cashierSessionsQuery.data?.some((session) => session.status === 'OPEN'),
-  );
+  const cashierSessionAvailable =
+    cashierCurrentSessionQuery.data?.status === 'OPEN';
   const [collapsedNavGroups, setCollapsedNavGroups] = useState<string[]>([]);
   const groups = visibleNavGroups(navItems, currentUser);
   const context = {

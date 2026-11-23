@@ -11,6 +11,7 @@ export function FormField({
   description,
   required,
   error,
+  disabled,
   className,
   children,
 }: {
@@ -19,11 +20,12 @@ export function FormField({
   description?: string;
   required?: boolean;
   error?: string;
+  disabled?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <Field className={className}>
+    <Field className={className} data-disabled={disabled || undefined}>
       <FieldLabel htmlFor={htmlFor}>
         {label}
         {required && <span className="text-[var(--status-danger)]"> *</span>}

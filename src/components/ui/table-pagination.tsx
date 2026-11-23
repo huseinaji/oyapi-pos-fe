@@ -20,12 +20,15 @@ import {
 
 type TablePaginationBaseProps = {
   hideWhenSinglePage?: boolean;
+  hidePageSizeSelector?: boolean;
   className?: string;
   pagination?: { pageIndex: number; pageSize: number };
   totalItems?: number;
   onPageChange?: (pageIndex: number) => void;
   onPageSizeChange?: (pageSize: number) => void;
   pageSizeOptions?: readonly number[];
+  itemLabel?: string;
+  itemLabelPlural?: string;
 };
 
 type TablePaginationProps<TData> = TablePaginationBaseProps &
@@ -36,7 +39,7 @@ type TablePaginationProps<TData> = TablePaginationBaseProps &
         pagination: { pageIndex: number; pageSize: number };
         totalItems: number;
         onPageChange: (pageIndex: number) => void;
-        onPageSizeChange: (pageSize: number) => void;
+        onPageSizeChange?: (pageSize: number) => void;
       }
   );
 
@@ -86,18 +89,23 @@ function getVisiblePages(
 export function TablePagination<TData>({
   table,
   hideWhenSinglePage = false,
+  hidePageSizeSelector = false,
   className = '',
   pagination,
   totalItems: totalItemsOverride,
   onPageChange,
   onPageSizeChange,
   pageSizeOptions = [10, 25, 50],
+  itemLabel = 'row',
+  itemLabelPlural = `${itemLabel}s`,
 }: TablePaginationProps<TData>) {
   const pageSizeId = useId();
   const tablePagination = table?.getState().pagination;
   const pageIndex = pagination?.pageIndex ?? tablePagination?.pageIndex ?? 0;
   const pageSize = pagination?.pageSize ?? tablePagination?.pageSize ?? 10;
   const totalItems = totalItemsOverride ?? table?.getRowCount() ?? 0;
+  const firstItem = totalItems === 0 ? 0 : pageIndex * pageSize + 1;
+  const lastItem = Math.min((pageIndex + 1) * pageSize, totalItems);
   const pageCount =
     pagination || totalItemsOverride !== undefined
       ? Math.ceil(totalItems / pageSize)
@@ -164,44 +172,57 @@ export function TablePagination<TData>({
 
   return (
     <div
-      className={`flex flex-col items-center gap-3 px-1 py-4 sm:flex-row sm:justify-between ${className}`}
+      className={`flex flex-col items-center gap-3 border-t border-[var(--border)] px-5 py-4 sm:flex-row sm:justify-between ${className}`}
     >
-      <div className="flex w-full items-center justify-between gap-1 sm:w-auto sm:justify-start sm:gap-4">
-        <label
-          htmlFor={pageSizeId}
-          className="whitespace-nowrap text-sm text-[var(--muted)]"
-        >
-          Show
-        </label>
+      <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-start sm:gap-4">
+        {!hidePageSizeSelector && (
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor={pageSizeId}
+              className="whitespace-nowrap text-sm text-[var(--muted)]"
+            >
+              Show
+            </label>
 
-        <Select
-          items={pageSizeOptions.map((size) => ({
-            label: String(size),
-            value: String(size),
-          }))}
-          value={String(pageSize)}
-          onValueChange={(value) => {
-            if (value) changePageSize(Number(value));
-          }}
+            <Select
+              items={pageSizeOptions.map((size) => ({
+                label: String(size),
+                value: String(size),
+              }))}
+              value={String(pageSize)}
+              onValueChange={(value) => {
+                if (value) changePageSize(Number(value));
+              }}
+            >
+              <SelectTrigger
+                id={pageSizeId}
+                className="h-9 min-w-16 border-[var(--border)] bg-[var(--card)]"
+                aria-label="Rows per page"
+                disabled={!onPageSizeChange && !table}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="p-1">
+                <SelectGroup>
+                  <SelectLabel>Row per page</SelectLabel>
+                  {pageSizeOptions.map((size) => (
+                    <SelectItem key={size} value={String(size)}>
+                      {size}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        <span
+          aria-live="polite"
+          className="whitespace-nowrap text-xs text-[var(--muted)] sm:text-sm"
         >
-          <SelectTrigger
-            id={pageSizeId}
-            className="h-9 min-w-16 border-[var(--border)] bg-[var(--card)]"
-            aria-label="Rows per page"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent className="p-1">
-            <SelectGroup>
-              <SelectLabel>Row per page</SelectLabel>
-              {pageSizeOptions.map((size) => (
-                <SelectItem key={size} value={String(size)}>
-                  {size}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+          {firstItem}–{lastItem} of {totalItems}{' '}
+          {totalItems === 1 ? itemLabel : itemLabelPlural}
+        </span>
       </div>
 
       <Pagination className="mx-0 w-full justify-center sm:w-auto">

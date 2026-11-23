@@ -18,47 +18,222 @@ async function openItemsPage(
 }
 
 test.describe('Items catalog', () => {
-  test('frames the table with a rounded outer border on desktop and mobile', async ({
+  test('keeps filters, table, and pagination inside one card on desktop and mobile', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1536, height: 900 });
     await openItemsPage(page);
 
-    const tableFrame = page.locator('[data-slot="framed-table"]');
-    await expect(tableFrame).toBeVisible();
-    await expect(tableFrame).toHaveCSS('border-radius', '10px');
-    await expect(tableFrame).toHaveCSS('border-top-width', '1px');
-    await expect(tableFrame).toHaveCSS('overflow', 'hidden');
+    const catalogCard = page.locator('[data-slot="section-card"]').filter({
+      hasText: 'Search, filter, and manage your product inventory.',
+    });
+    await expect(catalogCard).toBeVisible();
+    await expect(catalogCard).toHaveCSS('border-radius', '12px');
+    await expect(catalogCard.locator('[data-slot="framed-table"]')).toHaveCount(
+      0,
+    );
+    const visibleRange = catalogCard.locator('[aria-live="polite"]:visible');
+    const catalogTable = catalogCard.locator('table:visible');
+    const cardHeader = catalogCard.locator(':scope > div').first();
+    const desktopInset = await cardHeader.evaluate(
+      (element) => getComputedStyle(element).paddingLeft,
+    );
+    await expect(visibleRange).toHaveText('1–10 of 13 items');
+    await expect(catalogTable.locator('thead th').first()).toHaveCSS(
+      'padding-left',
+      desktopInset,
+    );
+    await expect(
+      catalogTable.locator('tbody tr').first().locator('td').first(),
+    ).toHaveCSS('padding-left', desktopInset);
+    await expect(visibleRange.locator('../..')).toHaveCSS(
+      'padding-left',
+      desktopInset,
+    );
+    await expect(
+      catalogCard.locator('[data-slot="item-thumbnail"]').first(),
+    ).toBeVisible();
+    await expect(
+      catalogCard.locator('table:visible tbody [data-slot="item-thumbnail"]'),
+    ).toHaveCount(10);
+    await expect(
+      catalogCard.locator('img[src^="data:image/svg+xml"]:visible'),
+    ).toBeVisible();
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(tableFrame).toBeVisible();
-    await expect(tableFrame).toHaveCSS('border-radius', '10px');
+    await expect(catalogCard).toBeVisible();
+    await expect(catalogTable).toBeVisible();
+    const mobileInset = await cardHeader.evaluate(
+      (element) => getComputedStyle(element).paddingLeft,
+    );
+    await expect(catalogTable.locator('thead th').first()).toHaveCSS(
+      'padding-left',
+      mobileInset,
+    );
+    await expect(
+      catalogTable.locator('tbody tr').first().locator('td').first(),
+    ).toHaveCSS('padding-left', mobileInset);
+    await expect(visibleRange.locator('../..')).toHaveCSS(
+      'padding-left',
+      mobileInset,
+    );
+    await expect(
+      catalogCard.locator('table:visible tbody [data-slot="item-thumbnail"]'),
+    ).toHaveCount(10);
+    await expect(visibleRange).toHaveText('1–10 of 13 items');
   });
 
-  test('prepopulates and saves description when editing an item', async ({
+  test('filters items by type and resets pagination when the type changes', async ({
+    page,
+  }) => {
+    await openItemsPage(page);
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(page.locator('[aria-live="polite"]:visible')).toHaveText(
+      '11–13 of 13 items',
+    );
+    const typeFilter = page.getByRole('combobox', {
+      name: 'Filter by item type',
+    });
+    const searchField = page
+      .getByRole('textbox', { name: 'Search items' })
+      .locator('xpath=..');
+    const searchRadius = await searchField.evaluate(
+      (element) => getComputedStyle(element).borderRadius,
+    );
+    await expect(typeFilter).toHaveCSS('border-radius', searchRadius);
+    await typeFilter.click();
+    await page.getByRole('option', { name: 'Raw Material' }).click();
+
+    await expect(
+      page.locator('table:visible').getByText('adonan', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page
+        .locator('table:visible')
+        .getByText('croffle icecream', { exact: true }),
+    ).toHaveCount(0);
+    await expect(page.locator('[aria-live="polite"]:visible')).toHaveText(
+      '1–1 of 1 item',
+    );
+  });
+
+  test('edits an item from the responsive form and can disable it', async ({
     page,
   }) => {
     const writes = await installApiMocks(page, { authenticated: true });
     await page.goto('/products');
+    await expect(
+      page.getByRole('heading', { name: 'Items', exact: true }).last(),
+    ).toBeVisible();
     await page
       .locator('table:visible')
       .getByText('croffle icecream', { exact: true })
       .click();
     await page.getByRole('button', { name: 'Edit item', exact: true }).click();
+    await page.setViewportSize({ width: 443, height: 900 });
 
     const form = page.getByRole('dialog', { name: 'Edit item' });
+    await expect(
+      form.getByRole('heading', { name: 'Item identity & photo' }),
+    ).toBeVisible();
+    await expect(
+      form.getByRole('heading', { name: 'Type & classification' }),
+    ).toBeVisible();
+    await expect(
+      form.getByRole('heading', { name: 'Price & availability' }),
+    ).toBeVisible();
+    await expect(
+      form.getByRole('textbox', { name: 'Initial stock' }),
+    ).toBeDisabled();
+    await expect(
+      form.getByRole('textbox', { name: 'Initial stock' }),
+    ).toHaveCSS('cursor', 'not-allowed');
+    await expect(form.locator('[data-item-field="disable"]')).toHaveCSS(
+      'border-top-width',
+      '0px',
+    );
+    const categorySelect = form.getByRole('button', {
+      name: 'Category',
+      exact: true,
+    });
+    const uomSelect = form.getByRole('button', {
+      name: 'Unit of measure',
+    });
+    const categoryAddButton = form.getByRole('button', {
+      name: 'Add category',
+      exact: true,
+    });
+    const [categoryBounds, uomBounds, addCategoryBounds] = await Promise.all([
+      categorySelect.boundingBox(),
+      uomSelect.boundingBox(),
+      categoryAddButton.boundingBox(),
+    ]);
+    if (!categoryBounds || !uomBounds || !addCategoryBounds) {
+      throw new Error('Category and unit of measure fields must be visible.');
+    }
+    expect(categoryBounds.x).toBeLessThan(uomBounds.x);
+    expect(Math.abs(categoryBounds.y - uomBounds.y)).toBeLessThan(2);
+    expect(Math.abs(categoryBounds.x - addCategoryBounds.x)).toBeLessThan(2);
+    expect(addCategoryBounds.y).toBeGreaterThanOrEqual(
+      categoryBounds.y + categoryBounds.height,
+    );
+
+    await categoryAddButton.click();
+    const categoryDialog = page.getByRole('dialog', {
+      name: 'New item category',
+    });
+    await categoryDialog
+      .getByRole('textbox', { name: 'Category name' })
+      .fill('Smoothies');
+    await categoryDialog.getByRole('button', { name: 'Create' }).click();
+    await expect(categoryDialog).toBeHidden();
+    await expect(categorySelect).toContainText('Smoothies');
+
     const description = form.getByRole('textbox', { name: 'Description' });
     await expect(description).toHaveValue('croffle icecream description');
     await description.fill('Fresh croffle served with ice cream.');
+    await form.getByRole('checkbox', { name: 'Disable item' }).click();
     await form.getByRole('button', { name: 'Save changes' }).click();
 
     await expect(form).toBeHidden();
-    expect(writes).toHaveLength(1);
+    expect(writes).toHaveLength(2);
     expect(writes[0]).toMatchObject({
+      method: 'POST',
+      path: '/api/v1/store/test-store/items/categories',
+      body: { name: 'Smoothies' },
+    });
+    expect(writes[1]).toMatchObject({
       method: 'PATCH',
       path: '/api/v1/store/test-store/items/item-finished',
-      body: { description: 'Fresh croffle served with ice cream.' },
+      body: {
+        description: 'Fresh croffle served with ice cream.',
+        status: 'inactive',
+        categoryId: 'category-created-13',
+      },
     });
+    expect(writes[1].body).not.toHaveProperty('initialStock');
+  });
+
+  test('keeps initial stock visible and disabled for bundle items', async ({
+    page,
+  }) => {
+    await openItemsPage(page);
+    await page
+      .locator('table:visible')
+      .getByText('adonan filling', { exact: true })
+      .click();
+    await page.getByRole('button', { name: 'Edit item', exact: true }).click();
+
+    const form = page.getByRole('dialog', { name: 'Edit item' });
+    const initialStock = form.getByRole('textbox', { name: 'Initial stock' });
+    await expect(initialStock).toBeVisible();
+    await expect(initialStock).toBeDisabled();
+    await expect(initialStock).toHaveCSS('cursor', 'not-allowed');
+    await expect(initialStock).toHaveCSS('transition-duration', '0s');
+    await expect(initialStock).toHaveValue('Not used for bundles');
+    await expect(
+      form.getByText('Initial stock is not used for bundle items.'),
+    ).toBeVisible();
   });
 
   test('includes description in the create item request', async ({ page }) => {
@@ -67,14 +242,31 @@ test.describe('Items catalog', () => {
     await page.getByRole('button', { name: 'Add item' }).first().click();
 
     const form = page.getByRole('dialog', { name: 'New item' });
+    await form
+      .locator('label:has(input[type="radio"][value="finished_good"])')
+      .click();
+    const stockInfo = form.getByRole('button', {
+      name: 'Why finished goods need initial stock',
+    });
+    await stockInfo.hover();
+    await expect(
+      page.getByText(
+        'Finished goods require an initial stock value when created.',
+      ),
+    ).toBeVisible();
     await form.getByRole('textbox', { name: 'Item name' }).fill('Test coffee');
     await form
       .getByRole('textbox', { name: 'Description' })
       .fill('Single-origin coffee beans.');
     const numberInputs = form.locator('input[type="number"]');
     await numberInputs.nth(1).fill('2500');
-    await numberInputs.nth(2).fill('1');
-    await form.getByRole('button', { name: 'Create product' }).click();
+    const initialStock = numberInputs.nth(2);
+    await form.getByRole('button', { name: 'Create item' }).click();
+    await expect(
+      form.getByText('Enter the initial stock for this finished good.'),
+    ).toBeVisible();
+    await initialStock.fill('0');
+    await form.getByRole('button', { name: 'Create item' }).click();
 
     await expect(form).toBeHidden();
     expect(writes).toHaveLength(1);
@@ -84,8 +276,34 @@ test.describe('Items catalog', () => {
       body: {
         name: 'Test coffee',
         description: 'Single-origin coffee beans.',
+        type: 'finished_good',
+        initialStock: 0,
       },
     });
+  });
+
+  test('shows initial stock disabled for bundle items when creating', async ({
+    page,
+  }) => {
+    await openItemsPage(page);
+    await page.getByRole('button', { name: 'Add item' }).first().click();
+    const form = page.getByRole('dialog', { name: 'New item' });
+    await form
+      .locator('label:has(input[type="radio"][value="item_bundle"])')
+      .click();
+
+    const initialStock = form.getByRole('spinbutton', {
+      name: 'Initial stock',
+    });
+    await expect(initialStock).toBeVisible();
+    await expect(initialStock).toBeDisabled();
+    await expect(initialStock).toHaveAttribute(
+      'placeholder',
+      'Not used for bundles',
+    );
+    await expect(
+      form.getByText('Initial stock is not used for bundle items.'),
+    ).toBeVisible();
   });
 
   test('renders item category names from the API response', async ({
@@ -105,7 +323,7 @@ test.describe('Items catalog', () => {
     page,
   }) => {
     await openItemsPage(page);
-    const search = page.getByPlaceholder('Search by name…');
+    const search = page.getByRole('textbox', { name: 'Search items' });
     await search.fill('adonan filling');
 
     await expect(
@@ -152,6 +370,9 @@ test.describe('Items catalog', () => {
     await expect(
       page.locator('table:visible').getByText('Catalog item 07'),
     ).toBeVisible();
+    await expect(page.locator('[aria-live="polite"]:visible')).toHaveText(
+      '1–10 of 13 items',
+    );
     await expect(
       page.locator('table:visible').getByText('Catalog item 10'),
     ).toHaveCount(0);
@@ -161,6 +382,9 @@ test.describe('Items catalog', () => {
     await expect(
       page.locator('table:visible').getByText('Catalog item 10'),
     ).toBeVisible();
+    await expect(page.locator('[aria-live="polite"]:visible')).toHaveText(
+      '11–13 of 13 items',
+    );
     await expect(
       page.locator('table:visible').getByText('adonan', { exact: true }),
     ).toHaveCount(0);
@@ -196,6 +420,9 @@ test.describe('Items catalog', () => {
     await expect(
       page.getByText('Test category 09', { exact: true }),
     ).toBeVisible();
+    await expect(page.locator('[aria-live="polite"]:visible')).toHaveText(
+      '11–12 of 12 categories',
+    );
     expect(
       categoryRequests.some(
         (url) =>
@@ -234,9 +461,56 @@ test.describe('Items catalog', () => {
     await page.getByRole('button', { name: 'Edit item', exact: true }).click();
 
     const form = page.getByRole('dialog', { name: 'Edit item' });
+    await page.setViewportSize({ width: 422, height: 900 });
     await expect(
       form.getByRole('heading', { name: 'Edit item' }),
     ).toBeVisible();
+    const bundleTypeCard = form.locator(
+      'label:has(input[type="radio"][value="item_bundle"])',
+    );
+    const rawMaterialTypeCard = form.locator(
+      'label:has(input[type="radio"][value="raw_material"])',
+    );
+    const bundleBackground = await bundleTypeCard.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    await rawMaterialTypeCard.click();
+    await expect(rawMaterialTypeCard.locator('input')).toBeChecked();
+    await expect(rawMaterialTypeCard).toHaveCSS(
+      'background-color',
+      bundleBackground,
+    );
+    await bundleTypeCard.click();
+    await expect(bundleTypeCard.locator('input')).toBeChecked();
+
+    const componentsPanel = form.locator(
+      '[aria-labelledby="bundle-components-heading"]',
+    );
+    await expect(componentsPanel).toBeVisible();
+    await expect(
+      componentsPanel.getByRole('button', { name: 'Add component' }),
+    ).toBeVisible();
+    const componentRows = componentsPanel.locator(
+      '[data-slot="bundle-component-row"]',
+    );
+    await expect(componentRows).toHaveCount(1);
+    const componentSelect = componentRows.first().getByRole('button').first();
+    const componentQuantity = componentRows
+      .first()
+      .getByRole('spinbutton', { name: 'Quantity for component 1' });
+    const [selectBounds, quantityBounds] = await Promise.all([
+      componentSelect.boundingBox(),
+      componentQuantity.boundingBox(),
+    ]);
+    if (!selectBounds || !quantityBounds) {
+      throw new Error('Bundle component fields must be visible.');
+    }
+    expect(selectBounds.x).toBeLessThan(quantityBounds.x);
+    expect(Math.abs(selectBounds.y - quantityBounds.y)).toBeLessThanOrEqual(4);
+    await componentsPanel
+      .getByRole('button', { name: 'Add component' })
+      .click();
+    await expect(componentRows).toHaveCount(2);
     await expect(form.locator('input[name="name"]')).toHaveValue(
       'adonan filling',
     );

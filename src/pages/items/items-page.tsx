@@ -9,6 +9,10 @@ import {
   Trash2,
   PencilLine,
   PackageOpen,
+  Boxes,
+  CircleDollarSign,
+  FlaskConical,
+  Layers,
   Save,
   RefreshCw,
   Check,
@@ -16,9 +20,12 @@ import {
   EyeOff,
   Image as ImageIcon,
   X,
+  CircleAlert,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppButton } from '@/components/ui/app-button';
+import { Badge } from '@/components/ui/badge';
+import { AppDialog } from '@/components/ui/app-dialog';
 import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog';
 import {
   Drawer,
@@ -32,6 +39,20 @@ import { SectionCard } from '@/components/ui/section-card';
 import { AppSelect } from '@/components/ui/app-select';
 import { TableSkeleton, CardGridSkeleton } from '@/components/ui/skeleton';
 import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
@@ -42,7 +63,6 @@ import { ApiError } from '@/lib/api';
 import type {
   ApiItem,
   CreateItemDto,
-  ItemType,
   ItemUom,
   ItemBundleComponentDto,
   UpdateItemDto,
@@ -52,13 +72,17 @@ import {
   ITEM_TYPE_OPTIONS,
   ITEM_UOM_LABELS,
   ITEM_UOM_OPTIONS,
+  type ItemType,
 } from '@/lib/product/product-types';
 import { formatRp } from '@/lib/transaction-utils';
 import {
   Field,
   FieldContent,
+  FieldGroup,
   FieldTitle,
   FieldDescription,
+  FieldError,
+  FieldLabel,
 } from '@/components/ui/field';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -69,10 +93,13 @@ import {
   useUpdateProductMutation,
 } from '@/lib/product/product-store';
 import { FormField } from '@/components/layout/form-field';
-import { useItemCategoriesQuery } from '@/lib/product/item-categories-store';
+import {
+  useCreateItemCategoryMutation,
+  useItemCategoriesQuery,
+} from '@/lib/product/item-categories-store';
 import { ItemsPagination } from './items-pagination';
+import { ItemsTable } from './items-table';
 import { ItemDetailDrawer } from './item-detail-drawer';
-import { TransactionsTable } from '../transactions/transactions-table';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -89,7 +116,12 @@ const itemSchema = z
     basePrice: z.number().min(0, 'Base price cannot be negative.'),
     sellingPrice: z.number().positive('Selling price must be greater than 0.'),
     isMaintainStock: z.boolean(),
-    initialStock: z.number().int().min(0, 'Initial stock cannot be negative.'),
+    isDisabled: z.boolean(),
+    initialStock: z
+      .number()
+      .int()
+      .min(0, 'Initial stock cannot be negative.')
+      .optional(),
     itemComponents: z.array(
       z.object({
         componentItemId: z.string().min(1, 'Select a component item.'),
@@ -131,7 +163,8 @@ const emptyForm: ItemForm = {
   basePrice: 0,
   sellingPrice: 0,
   isMaintainStock: false,
-  initialStock: 0,
+  isDisabled: false,
+  initialStock: undefined,
   itemComponents: [],
 };
 
@@ -166,6 +199,30 @@ function formatUom(uom: string): string {
   return ITEM_UOM_LABELS[uom as ItemUom] ?? uom.toUpperCase();
 }
 
+function renderItemThumbnail(item: Pick<ApiItem, 'name' | 'imageUrl'>) {
+  return (
+    <div
+      data-slot="item-thumbnail"
+      className="relative size-10 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]"
+    >
+      <ImageIcon
+        aria-hidden="true"
+        className="absolute inset-0 m-auto size-4 text-[var(--muted)]"
+      />
+      {item.imageUrl && (
+        <img
+          src={item.imageUrl}
+          alt=""
+          className="absolute inset-0 size-full object-cover"
+          onError={(event) => {
+            event.currentTarget.style.visibility = 'hidden';
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 function itemToForm(item: ApiItem): ItemForm {
   return {
     name: item.name,
@@ -177,6 +234,7 @@ function itemToForm(item: ApiItem): ItemForm {
     basePrice: item.basePrice,
     sellingPrice: item.sellingPrice,
     isMaintainStock: item.isMaintainStock,
+    isDisabled: item.status?.toLowerCase() === 'inactive',
     initialStock: 0,
     itemComponents: (item.itemComponents ?? []).map(
       ({ componentItemId, qty }) => ({ componentItemId, qty }),
@@ -204,7 +262,9 @@ function formToDto(form: ItemForm): CreateItemDto {
             }),
           ),
         }
-      : { initialStock: form.initialStock }),
+      : form.initialStock !== undefined
+        ? { initialStock: form.initialStock }
+        : {}),
   };
 }
 
@@ -213,6 +273,7 @@ function formToUpdateDto(form: ItemForm): UpdateItemDto {
   return {
     ...updateDto,
     imageUrl: form.imageUrl?.trim() ?? '',
+    status: form.isDisabled ? 'inactive' : 'active',
   };
 }
 
@@ -230,6 +291,7 @@ export default function ProductsPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [selectedType, setSelectedType] = useState<'all' | ItemType>('all');
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: 10,
@@ -240,10 +302,12 @@ export default function ProductsPage() {
     {
       ...(query.trim() ? { name: query.trim() } : {}),
       ...(selectedCategory !== 'All' ? { categoryId: selectedCategory } : {}),
+      ...(selectedType !== 'all' ? { type: selectedType } : {}),
     },
   );
   const componentItemsQuery = useProductsQuery({ type: 'raw_material' });
   const categoriesQuery = useItemCategoriesQuery();
+  const createCategoryMutation = useCreateItemCategoryMutation();
   const createProductMutation = useCreateProductMutation();
   const updateProductMutation = useUpdateProductMutation();
   const deleteProductMutation = useDeleteProductMutation();
@@ -258,8 +322,11 @@ export default function ProductsPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [showImageUrlInput, setShowImageUrlInput] = useState(false);
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const editingItem = items.find((item) => item.id === editingId) ?? null;
   const [deletingItem, setDeletingItem] = useState<ApiItem | null>(null);
   const [detailItem, setDetailItem] = useState<ApiItem | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -290,6 +357,12 @@ export default function ProductsPage() {
   const imageUrl = watch('imageUrl');
   const selectedItemType = watch('type');
   const isBundle = selectedItemType === 'item_bundle';
+  const maintainStock = watch('isMaintainStock');
+  const basePrice = watch('basePrice');
+  const sellingPrice = watch('sellingPrice');
+  const marginAmount = sellingPrice - basePrice;
+  const marginRate =
+    sellingPrice > 0 ? Math.round((marginAmount / sellingPrice) * 100) : 0;
   const selectedComponents = watch('itemComponents');
 
   const handleImageFileChange = (
@@ -334,6 +407,12 @@ export default function ProductsPage() {
   const pageSize = pagination.pageSize;
   const resetPage = () =>
     setPagination((current) => ({ ...current, pageIndex: 0 }));
+  const resetFilters = () => {
+    setQuery('');
+    setSelectedCategory('All');
+    setSelectedType('all');
+    resetPage();
+  };
   const totalItems = productsQuery.data?.count ?? 0;
   useEffect(() => {
     if (!productsQuery.data) return;
@@ -387,12 +466,48 @@ export default function ProductsPage() {
     setDeletingItem(null);
   };
 
+  const closeCategoryDialog = () => {
+    setCategoryDialogOpen(false);
+    setNewCategoryName('');
+  };
+
+  const handleCreateCategory = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault();
+    const name = newCategoryName.trim();
+    if (!name) return;
+
+    try {
+      const category = await createCategoryMutation.mutateAsync({ name });
+      setValue('categoryId', category.id, { shouldDirty: true });
+      closeCategoryDialog();
+      toast.success('Item category created', { description: name });
+    } catch (error) {
+      toast.error('Unable to create item category', {
+        description: extractApiError(error),
+      });
+    }
+  };
+
   // ---------------------------------------------------------------------------
   // CRUD handlers
   // ---------------------------------------------------------------------------
 
   const handleSave = async (formState: ItemForm) => {
     setFormApiError(null);
+    if (
+      !editingId &&
+      formState.type === 'finished_good' &&
+      formState.initialStock === undefined
+    ) {
+      setError('initialStock', {
+        type: 'manual',
+        message: 'Enter the initial stock for this finished good.',
+      });
+      return;
+    }
+
     if (
       formState.type === 'item_bundle' &&
       formState.itemComponents.length === 0
@@ -477,9 +592,12 @@ export default function ProductsPage() {
         header: 'Name',
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="max-w-0 truncate font-bold text-[var(--primary)]">
-            {row.original.name}
-          </span>
+          <div className="flex min-w-0 items-center gap-3">
+            {renderItemThumbnail(row.original)}
+            <span className="min-w-0 truncate font-semibold text-[var(--primary)]">
+              {row.original.name}
+            </span>
+          </div>
         ),
       },
       {
@@ -580,14 +698,17 @@ export default function ProductsPage() {
         header: 'Product',
         enableSorting: false,
         cell: ({ row }) => (
-          <div className="min-w-0 overflow-hidden">
-            <p className="truncate text-sm font-semibold text-[var(--primary)]">
-              {row.original.name}
-            </p>
-            <p className="mt-0.5 truncate text-xs text-[var(--muted)]">
-              {formatItemType(row.original.type ?? '')} ·{' '}
-              {getCategoryName(row.original)} · {formatUom(row.original.uom)}
-            </p>
+          <div className="flex min-w-0 items-center gap-3">
+            {renderItemThumbnail(row.original)}
+            <div className="min-w-0 overflow-hidden">
+              <p className="truncate text-sm font-semibold text-[var(--primary)]">
+                {row.original.name}
+              </p>
+              <p className="mt-0.5 truncate text-xs text-[var(--muted)]">
+                {formatItemType(row.original.type ?? '')} ·{' '}
+                {getCategoryName(row.original)} · {formatUom(row.original.uom)}
+              </p>
+            </div>
           </div>
         ),
       },
@@ -654,34 +775,85 @@ export default function ProductsPage() {
       <SectionCard
         title="Catalog"
         description="Search, filter, and manage your product inventory."
+        flush
+        action={
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[var(--accent)] transition hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          >
+            <RefreshCw size={13} aria-hidden="true" />
+            <span>Reset filters</span>
+          </button>
+        }
       >
-        {/* Search + filter */}
-        <div className="flex flex-col gap-3">
-          <label className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-sm">
-            <Search size={16} className="text-[var(--muted)]" />
-            <input
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                resetPage();
-              }}
-              placeholder="Search by name…"
-              className="w-full bg-transparent outline-none"
-            />
-          </label>
+        <div className="flex flex-col gap-3 px-5 pb-4">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <label className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15">
+              <Search size={16} className="shrink-0 text-[var(--muted)]" />
+              <input
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  resetPage();
+                }}
+                placeholder="Search by item name..."
+                aria-label="Search items"
+                className="min-w-0 w-full bg-transparent outline-none placeholder:text-[var(--muted)]"
+              />
+            </label>
 
-          <div className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <Select
+              value={selectedType}
+              onValueChange={(value) => {
+                if (
+                  value === 'all' ||
+                  value === 'raw_material' ||
+                  value === 'finished_good' ||
+                  value === 'item_bundle'
+                ) {
+                  setSelectedType(value);
+                  resetPage();
+                }
+              }}
+            >
+              <SelectTrigger
+                aria-label="Filter by item type"
+                className="h-10 w-full rounded-xl border-[var(--border)] bg-[var(--card)] px-3 text-[var(--primary)] sm:w-44"
+              >
+                <SelectValue>
+                  {selectedType === 'all'
+                    ? 'All Types'
+                    : ITEM_TYPE_LABELS[selectedType]}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="all">All Types</SelectItem>
+                  {ITEM_TYPE_OPTIONS.map((type) => (
+                    <SelectItem key={type} value={type}>
+                      {ITEM_TYPE_LABELS[type]}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
             {filterOptions.map((cat) => (
               <button
+                type="button"
                 key={cat}
                 onClick={() => {
                   setSelectedCategory(cat);
                   resetPage();
                 }}
-                className={`shrink-0 rounded-full px-4 py-2 text-sm font-medium transition active:scale-95 ${
+                aria-pressed={selectedCategory === cat}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                   selectedCategory === cat
                     ? 'bg-[var(--accent-strong)] text-[var(--card)]'
-                    : 'border border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:border-[var(--accent)]/40'
+                    : 'border border-[var(--border)] bg-[var(--card)] text-[var(--primary)] hover:bg-[var(--surface-muted)]'
                 }`}
               >
                 {cat === 'All'
@@ -707,7 +879,7 @@ export default function ProductsPage() {
 
         {/* Error state */}
         {!isLoading && storeError && (
-          <div className="mt-6 flex flex-col items-center gap-3 rounded-[12px] border border-[var(--status-danger)]/20 bg-[var(--status-danger)]/5 p-6 text-center">
+          <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
             <p className="text-sm font-medium text-[var(--status-danger)]">
               Failed to load items. Please try again.
             </p>
@@ -725,7 +897,7 @@ export default function ProductsPage() {
           <>
             {items.length > 0 && (
               <div>
-                <TransactionsTable
+                <ItemsTable
                   desktopTable={desktopTable}
                   mobileTable={mobileTable}
                   onRowClick={openDetail}
@@ -747,7 +919,7 @@ export default function ProductsPage() {
             )}
 
             {items.length === 0 && !isLoading && (
-              <div className="mt-6 flex flex-col items-center justify-center rounded-[12px] border border-dashed border-[var(--border)] p-8 text-center">
+              <div className="flex flex-col items-center justify-center border-t border-[var(--border)] px-6 py-10 text-center">
                 <PackageOpen className="mb-3 text-[var(--accent)]" size={28} />
                 <p className="font-medium">No items matched your search.</p>
                 <p className="mt-1 text-sm text-[var(--muted)]">
@@ -775,13 +947,10 @@ export default function ProductsPage() {
         swipeDirection="right"
       >
         <DrawerContent className="w-full md:w-[28rem]">
-          <DrawerHeader className="shrink-0 border-b border-[var(--border)] px-6 py-5 text-left">
+          <DrawerHeader className="shrink-0 border-b border-[var(--border)] px-4 py-3 text-left">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-xs font-medium uppercase tracking-[0.16em] text-[var(--muted)]">
-                  {editingId ? 'Edit catalog' : 'Add to catalog'}
-                </p>
-                <DrawerTitle className="mt-1 text-lg font-bold text-[var(--primary)]">
+                <DrawerTitle className="text-lg font-bold text-[var(--primary)]">
                   {editingId ? 'Edit item' : 'New item'}
                 </DrawerTitle>
               </div>
@@ -803,144 +972,292 @@ export default function ProductsPage() {
               void handleSubmit(handleSave)(event);
             }}
           >
-            <div className="grid min-h-0 flex-1 content-start gap-x-4 gap-y-3 overflow-y-auto px-6 py-5 sm:grid-cols-2 sm:gap-y-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
               {formApiError && (
-                <div className="rounded-[12px] border border-[var(--status-danger)]/20 bg-[var(--status-danger)]/5 p-3 text-sm text-[var(--status-danger)] sm:col-span-2">
+                <div className="rounded-[12px] border border-[var(--status-danger)]/20 bg-[var(--status-danger)]/5 p-3 text-sm text-[var(--status-danger)]">
                   {formApiError}
                 </div>
               )}
-              <FormField
-                label="Item name"
-                htmlFor="item-name"
-                required
-                error={formErrors.name?.message}
-                className="sm:col-span-2"
-              >
-                <input
-                  id="item-name"
-                  {...register('name')}
-                  placeholder="e.g. Caffè Latte"
-                  className={inputClass(!!formErrors.name)}
-                />
-              </FormField>
-
-              <fieldset className="space-y-1.5 sm:col-span-2">
-                <legend className="text-sm font-medium">
-                  Item type{' '}
-                  <span className="text-[var(--status-danger)]">*</span>
-                </legend>
-                <Controller
-                  name="type"
-                  control={control}
-                  render={({ field }) => (
-                    <div className="grid grid-cols-3 gap-2">
-                      {ITEM_TYPE_OPTIONS.map((type) => {
-                        const selected = field.value === type;
-                        return (
-                          <label
-                            key={type}
-                            className={`flex min-h-[3.25rem] cursor-pointer flex-col justify-center rounded-xl border px-2.5 py-2 transition-colors focus-within:ring-2 focus-within:ring-[var(--accent)] ${
-                              selected
-                                ? 'border-[var(--accent)] bg-[var(--surface-accent)]'
-                                : 'border-[var(--border)] bg-[var(--card)] hover:bg-[var(--surface-muted)]'
-                            }`}
+              <section className="rounded-[12px] border border-[var(--border)] bg-[var(--card)] p-4">
+                <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-[var(--primary)]">
+                  <ImageIcon
+                    aria-hidden="true"
+                    size={15}
+                    className="text-[var(--accent-strong)]"
+                  />
+                  Item identity &amp; photo
+                </h3>
+                <FieldGroup className="mt-4 gap-4">
+                  <div className="flex items-center gap-3 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-muted)]/50 p-3">
+                    {imageUrl ? (
+                      <img
+                        src={imageUrl}
+                        alt="Item preview"
+                        className="size-14 shrink-0 rounded-lg border border-[var(--border)] object-cover"
+                        onError={(event) => {
+                          event.currentTarget.style.visibility = 'hidden';
+                        }}
+                      />
+                    ) : (
+                      <div className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-foreground)] text-[var(--primary)]">
+                        <ImageIcon aria-hidden="true" size={20} />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-[var(--primary)]">
+                        Item image
+                      </p>
+                      <p className="mt-0.5 text-xs text-[var(--muted)]">
+                        Max 1.5 MB. PNG, JPG, or WebP.
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 text-xs font-medium text-[var(--primary)] transition hover:bg-[var(--surface-muted)] focus-within:outline-none focus-within:ring-2 focus-within:ring-[var(--accent)]">
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleImageFileChange}
+                            className="sr-only"
+                          />
+                          Upload image
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowImageUrlInput((current) => !current)
+                          }
+                          className="text-xs font-medium text-[var(--accent)] underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                        >
+                          {showImageUrlInput
+                            ? 'Hide image URL'
+                            : 'Use image URL'}
+                        </button>
+                        {imageUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setValue('imageUrl', '', { shouldDirty: true })
+                            }
+                            aria-label="Remove item image"
+                            className="inline-flex size-7 items-center justify-center rounded-md text-[var(--muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--status-danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                           >
-                            <input
-                              type="radio"
-                              name={field.name}
-                              value={type}
-                              checked={selected}
-                              ref={selected ? field.ref : undefined}
-                              aria-invalid={Boolean(formErrors.type)}
-                              onChange={() => field.onChange(type)}
-                              onBlur={field.onBlur}
-                              className="sr-only"
-                            />
-                            <span className="flex items-center justify-between gap-1 text-[11px] font-semibold text-[var(--primary)]">
-                              {formatItemType(type)}
-                              {selected && (
-                                <Check
-                                  size={12}
-                                  className="shrink-0 text-[var(--accent-strong)]"
-                                />
-                              )}
-                            </span>
-                            <span className="mt-1 text-[10px] leading-tight text-[var(--muted)]">
-                              {ITEM_TYPE_DESCRIPTIONS[type]}
-                            </span>
-                          </label>
-                        );
-                      })}
+                            <X aria-hidden="true" size={14} />
+                          </button>
+                        )}
+                      </div>
                     </div>
+                  </div>
+                  {showImageUrlInput && (
+                    <FormField label="Image URL" htmlFor="item-image-url">
+                      <input
+                        id="item-image-url"
+                        {...register('imageUrl')}
+                        type="text"
+                        inputMode="url"
+                        placeholder="Paste an image URL"
+                        className={inputClass(false)}
+                      />
+                    </FormField>
                   )}
-                />
-                {formErrors.type?.message && (
-                  <p className="text-xs text-[var(--status-danger)]">
-                    {formErrors.type.message}
-                  </p>
-                )}
-              </fieldset>
-
-              <FormField label="Category">
-                <Controller
-                  name="categoryId"
-                  control={control}
-                  render={({ field }) => (
-                    <AppSelect
-                      value={field.value ?? ''}
-                      onValueChange={field.onChange}
-                      options={[
-                        { value: '', label: 'Uncategorized' },
-                        ...categories.map((category) => ({
-                          value: category.id,
-                          label: category.name,
-                        })),
-                      ]}
-                      className={selectClass()}
-                      disabled={categoriesQuery.isLoading}
+                  <FormField
+                    label="Item name"
+                    htmlFor="item-name"
+                    required
+                    error={formErrors.name?.message}
+                  >
+                    <input
+                      id="item-name"
+                      {...register('name')}
+                      placeholder="e.g. Caffè Latte"
+                      className={inputClass(!!formErrors.name)}
                     />
-                  )}
-                />
-              </FormField>
-
-              <FormField
-                label="Unit of measure"
-                required
-                error={formErrors.uom?.message}
-              >
-                <Controller
-                  name="uom"
-                  control={control}
-                  render={({ field }) => (
-                    <AppSelect
-                      value={field.value}
-                      onValueChange={field.onChange}
-                      options={[
-                        { value: '', label: 'Select UOM…', disabled: true },
-                        ...ITEM_UOM_OPTIONS.map((uom) => ({
-                          value: uom,
-                          label: formatUom(uom),
-                        })),
-                      ]}
-                      className={selectClass()}
+                  </FormField>
+                  <FormField label="Description" htmlFor="item-description">
+                    <textarea
+                      id="item-description"
+                      {...register('description')}
+                      rows={2}
+                      placeholder="Add a short description..."
+                      className={`${inputClass(false)} min-h-10 resize-y`}
                     />
-                  )}
-                />
-              </FormField>
+                  </FormField>
+                </FieldGroup>
+              </section>
+
+              <section className="rounded-[12px] border border-[var(--border)] bg-[var(--card)] p-4">
+                <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-[var(--primary)]">
+                  <Boxes
+                    aria-hidden="true"
+                    size={15}
+                    className="text-[var(--accent-strong)]"
+                  />
+                  Type &amp; classification
+                </h3>
+                <FieldGroup className="mt-4 gap-4">
+                  <fieldset className="flex flex-col gap-2">
+                    <legend className="text-sm font-medium text-[var(--primary)]">
+                      Item type{' '}
+                      <span className="text-[var(--status-danger)]">*</span>
+                    </legend>
+                    <Controller
+                      name="type"
+                      control={control}
+                      render={({ field }) => (
+                        <div className="grid grid-cols-3 gap-2">
+                          {ITEM_TYPE_OPTIONS.map((type) => {
+                            const selected = field.value === type;
+                            const TypeIcon =
+                              type === 'raw_material'
+                                ? FlaskConical
+                                : type === 'item_bundle'
+                                  ? Boxes
+                                  : PackageOpen;
+                            return (
+                              <label
+                                key={type}
+                                className={`flex min-h-24 cursor-pointer flex-col rounded-xl border p-3 transition-colors focus-within:ring-1 focus-within:ring-[var(--accent)] ${
+                                  selected
+                                    ? 'border-[var(--accent)] bg-[var(--surface-accent)]'
+                                    : 'border-[var(--border)] bg-[var(--card)] hover:bg-[var(--surface-muted)]'
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name={field.name}
+                                  value={type}
+                                  checked={selected}
+                                  ref={selected ? field.ref : undefined}
+                                  aria-invalid={Boolean(formErrors.type)}
+                                  onChange={() => {
+                                    field.onChange(type);
+                                    if (type !== 'finished_good') {
+                                      clearErrors('initialStock');
+                                    }
+                                  }}
+                                  onBlur={field.onBlur}
+                                  className="sr-only"
+                                />
+                                <span className="flex w-full items-center justify-between">
+                                  <TypeIcon
+                                    aria-hidden="true"
+                                    size={17}
+                                    className={
+                                      selected
+                                        ? 'text-[var(--accent-strong)]'
+                                        : 'text-[var(--muted)]'
+                                    }
+                                  />
+                                  {selected && (
+                                    <span className="inline-flex size-5 items-center justify-center rounded-full bg-[var(--accent-strong)] text-[var(--card)]">
+                                      <Check aria-hidden="true" size={12} />
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="mt-2 text-left text-xs font-semibold text-[var(--primary)]">
+                                  {formatItemType(type)}
+                                </span>
+                                <span className="mt-0.5 text-left text-[10px] leading-tight text-[var(--muted)]">
+                                  {ITEM_TYPE_DESCRIPTIONS[type]}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    />
+                    {formErrors.type?.message && (
+                      <p className="text-xs text-[var(--status-danger)]">
+                        {formErrors.type.message}
+                      </p>
+                    )}
+                  </fieldset>
+
+                  <FieldGroup className="grid grid-cols-2 gap-3">
+                    <FormField label="Category">
+                      <Controller
+                        name="categoryId"
+                        control={control}
+                        render={({ field }) => (
+                          <div className="flex min-w-0 flex-col items-start gap-1">
+                            <AppSelect
+                              aria-label="Category"
+                              value={field.value ?? ''}
+                              onValueChange={field.onChange}
+                              options={[
+                                { value: '', label: 'Uncategorized' },
+                                ...categories.map((category) => ({
+                                  value: category.id,
+                                  label: category.name,
+                                })),
+                              ]}
+                              className={selectClass()}
+                              disabled={categoriesQuery.isLoading}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setCategoryDialogOpen(true)}
+                              className="inline-flex h-7 items-center gap-1 rounded-md px-1 text-xs font-semibold text-[var(--accent-strong)] transition hover:bg-[var(--surface-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                            >
+                              <Plus aria-hidden="true" size={14} />
+                              Add category
+                            </button>
+                          </div>
+                        )}
+                      />
+                    </FormField>
+                    <FormField
+                      label="Unit of measure"
+                      required
+                      error={formErrors.uom?.message}
+                    >
+                      <Controller
+                        name="uom"
+                        control={control}
+                        render={({ field }) => (
+                          <AppSelect
+                            aria-label="Unit of measure"
+                            value={field.value}
+                            onValueChange={field.onChange}
+                            options={[
+                              {
+                                value: '',
+                                label: 'Select UOM…',
+                                disabled: true,
+                              },
+                              ...ITEM_UOM_OPTIONS.map((uom) => ({
+                                value: uom,
+                                label: formatUom(uom),
+                              })),
+                            ]}
+                            className={selectClass()}
+                          />
+                        )}
+                      />
+                    </FormField>
+                  </FieldGroup>
+                </FieldGroup>
+              </section>
 
               {isBundle && (
-                <div className="space-y-3 sm:col-span-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                <section
+                  aria-labelledby="bundle-components-heading"
+                  className="rounded-[12px] border border-[var(--accent)]/50 bg-[var(--surface-accent)]/35 p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <p className="text-sm font-medium">Bundle components</p>
-                      <p className="text-xs text-[var(--muted)]">
+                      <h3
+                        id="bundle-components-heading"
+                        className="flex items-center gap-2 text-sm font-semibold text-[var(--accent-strong)]"
+                      >
+                        <Layers aria-hidden="true" size={15} />
+                        Bundle components
+                      </h3>
+                      <p className="mt-1 text-xs text-[var(--muted)]">
                         Choose existing items and the quantity included in one
                         bundle.
                       </p>
                     </div>
-                    <AppButton
+                    <button
                       type="button"
-                      variant="secondary"
                       onClick={() => {
                         appendComponent({ componentItemId: '', qty: 1 });
                         clearErrors('itemComponents');
@@ -949,26 +1266,27 @@ export default function ProductsPage() {
                         rawMaterialItems.length === 0 ||
                         componentItemsQuery.isLoading
                       }
+                      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--accent)] bg-[var(--card)] px-3 text-xs font-semibold text-[var(--accent-strong)] transition hover:bg-[var(--surface-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <Plus size={13} />
+                      <Plus aria-hidden="true" size={14} />
                       Add component
-                    </AppButton>
+                    </button>
                   </div>
 
                   {formErrors.itemComponents?.message && (
-                    <p className="text-xs text-[var(--status-danger)]">
+                    <p className="mt-3 text-xs text-[var(--status-danger)]">
                       {formErrors.itemComponents.message}
                     </p>
                   )}
                   {componentItemsQuery.isError && (
-                    <p className="text-xs text-[var(--status-danger)]">
+                    <p className="mt-3 text-xs text-[var(--status-danger)]">
                       Unable to load items for the bundle. Try again after
                       reloading the catalog.
                     </p>
                   )}
 
                   {componentFields.length > 0 && (
-                    <div className="space-y-1.5">
+                    <div className="mt-3 flex flex-col gap-2">
                       {componentFields.map((component, index) => {
                         const selectedId =
                           selectedComponents[index]?.componentItemId;
@@ -1001,7 +1319,8 @@ export default function ProductsPage() {
                         return (
                           <div
                             key={component.id}
-                            className="grid gap-2 rounded-xl border border-[var(--border)] p-3 sm:grid-cols-[minmax(0,1fr)_7rem_auto] sm:items-start"
+                            data-slot="bundle-component-row"
+                            className="grid grid-cols-[minmax(0,1fr)_5rem_2rem] items-end gap-2 rounded-md border border-[var(--border)] bg-[var(--card)] p-3"
                           >
                             <FormField
                               label={`Component item ${index + 1}`}
@@ -1032,7 +1351,7 @@ export default function ProductsPage() {
                                       componentItemsQuery.isLoading ||
                                       rawMaterialItems.length === 0
                                     }
-                                    className={selectClass()}
+                                    className={`${selectClass()} min-w-0 [&>button>span:first-child]:min-w-0 [&>button>span:first-child]:truncate`}
                                   />
                                 )}
                               />
@@ -1051,11 +1370,12 @@ export default function ProductsPage() {
                                     type="number"
                                     min={1}
                                     step="any"
+                                    aria-label={`Quantity for component ${index + 1}`}
                                     value={field.value}
                                     onChange={(event) =>
                                       field.onChange(Number(event.target.value))
                                     }
-                                    className={inputClass(!!quantityError)}
+                                    className={`${inputClass(!!quantityError)} px-2`}
                                   />
                                 )}
                               />
@@ -1068,190 +1388,268 @@ export default function ProductsPage() {
                                 clearErrors('itemComponents');
                               }}
                               aria-label={`Remove component ${index + 1}`}
-                              className="mt-1 flex h-10 w-10 items-center justify-center rounded-xl text-[var(--status-danger)] transition hover:bg-[var(--status-danger)]/5 sm:mt-6"
+                              className="mb-1 inline-flex size-8 items-center justify-center rounded-lg text-[var(--status-danger)] transition hover:bg-[var(--status-danger)]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--status-danger)]"
                             >
-                              <Trash2 size={16} />
+                              <Trash2 aria-hidden="true" size={15} />
                             </button>
                           </div>
                         );
                       })}
                     </div>
                   )}
+                </section>
+              )}
+
+              <section className="rounded-[12px] border border-[var(--border)] bg-[var(--card)] p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-[var(--primary)]">
+                    <CircleDollarSign
+                      aria-hidden="true"
+                      size={15}
+                      className="text-[var(--accent-strong)]"
+                    />
+                    Price &amp; availability
+                  </h3>
+                  <Badge
+                    variant="outline"
+                    className={`shrink-0 gap-1 ${
+                      marginAmount >= 0
+                        ? 'border-[var(--accent)] bg-[var(--surface-accent)] text-[var(--accent-strong)]'
+                        : 'border-[var(--status-danger)] bg-[var(--status-danger)]/5 text-[var(--status-danger)]'
+                    }`}
+                  >
+                    Margin {formatRp(marginAmount)} ({marginRate}%)
+                  </Badge>
                 </div>
-              )}
-
-              <FormField
-                label="Base price"
-                error={formErrors.basePrice?.message}
-              >
-                <Controller
-                  name="basePrice"
-                  control={control}
-                  render={({ field }) => (
-                    <div className="relative">
-                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-[var(--muted)]">
-                        Rp
-                      </span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={field.value || ''}
-                        onChange={(event) =>
-                          field.onChange(Number(event.target.value))
-                        }
-                        placeholder="0"
-                        className={`${inputClass(!!formErrors.basePrice)} pl-9 text-right`}
-                      />
-                    </div>
-                  )}
-                />
-              </FormField>
-
-              <FormField
-                label="Selling price"
-                required
-                error={formErrors.sellingPrice?.message}
-              >
-                <Controller
-                  name="sellingPrice"
-                  control={control}
-                  render={({ field }) => (
-                    <div className="relative">
-                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-[var(--muted)]">
-                        Rp
-                      </span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={field.value || ''}
-                        onChange={(event) =>
-                          field.onChange(Number(event.target.value))
-                        }
-                        placeholder="0"
-                        className={`${inputClass(!!formErrors.sellingPrice)} pl-9 text-right`}
-                      />
-                    </div>
-                  )}
-                />
-              </FormField>
-
-              {!isBundle && (
-                <Controller
-                  name="isMaintainStock"
-                  control={control}
-                  render={({ field }) => (
-                    <Field
-                      orientation="horizontal"
-                      className="items-start pt-2"
+                <FieldGroup className="mt-4 gap-4">
+                  <FieldGroup className="grid grid-cols-2 gap-3">
+                    <FormField
+                      label="Base price"
+                      error={formErrors.basePrice?.message}
                     >
-                      <Checkbox
-                        id="maintain-stock"
-                        name={field.name}
-                        checked={field.value}
-                        onBlur={field.onBlur}
-                        onCheckedChange={field.onChange}
+                      <Controller
+                        name="basePrice"
+                        control={control}
+                        render={({ field }) => (
+                          <div className="relative">
+                            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-[var(--muted)]">
+                              Rp
+                            </span>
+                            <input
+                              type="number"
+                              min={0}
+                              value={field.value || ''}
+                              onChange={(event) =>
+                                field.onChange(Number(event.target.value))
+                              }
+                              placeholder="0"
+                              className={`${inputClass(!!formErrors.basePrice)} pl-9 text-right`}
+                            />
+                          </div>
+                        )}
                       />
-                      <FieldContent>
-                        <FieldTitle>Is Maintain stock</FieldTitle>
-                        <FieldDescription className="text-[var()] text-xs">
-                          manage quantity on hand.
-                        </FieldDescription>
-                      </FieldContent>
-                    </Field>
-                  )}
-                />
-              )}
-              {!editingId && !isBundle && (
-                <FormField
-                  label="Opening stock"
-                  required
-                  error={formErrors.initialStock?.message}
-                >
-                  <Controller
-                    name="initialStock"
-                    control={control}
-                    render={({ field }) => (
-                      <input
-                        type="number"
-                        min={0}
-                        step={1}
-                        value={field.value || ''}
-                        onChange={(event) =>
-                          field.onChange(Number(event.target.value))
+                    </FormField>
+                    <FormField
+                      label="Selling price"
+                      required
+                      error={formErrors.sellingPrice?.message}
+                    >
+                      <Controller
+                        name="sellingPrice"
+                        control={control}
+                        render={({ field }) => (
+                          <div className="relative">
+                            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-[var(--muted)]">
+                              Rp
+                            </span>
+                            <input
+                              type="number"
+                              min={0}
+                              value={field.value || ''}
+                              onChange={(event) =>
+                                field.onChange(Number(event.target.value))
+                              }
+                              placeholder="0"
+                              className={`${inputClass(!!formErrors.sellingPrice)} pl-9 text-right`}
+                            />
+                          </div>
+                        )}
+                      />
+                    </FormField>
+                  </FieldGroup>
+
+                  <div
+                    className={`grid gap-3 ${editingId ? 'grid-cols-2' : 'grid-cols-1'}`}
+                  >
+                    {editingId ? (
+                      <FormField
+                        disabled
+                        label="Initial stock"
+                        description={
+                          isBundle
+                            ? 'Initial stock is not used for bundle items.'
+                            : 'Current on-hand quantity is read-only. Use Stock adjustment to change it.'
                         }
-                        placeholder="0"
-                        className={inputClass(!!formErrors.initialStock)}
+                      >
+                        <input
+                          type="text"
+                          aria-label="Initial stock"
+                          disabled
+                          value={
+                            isBundle
+                              ? 'Not used for bundles'
+                              : maintainStock
+                                ? `${editingItem?.bin?.actualQty ?? 0} ${formatUom(editingItem?.uom ?? watch('uom'))}`
+                                : 'Not tracked'
+                          }
+                          className={`${inputClass(false, true)} text-right`}
+                        />
+                      </FormField>
+                    ) : (
+                      <Field
+                        className="gap-1.5"
+                        data-disabled={isBundle || undefined}
+                        data-invalid={Boolean(formErrors.initialStock)}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <FieldLabel htmlFor="initial-stock">
+                            Initial stock
+                            {selectedItemType === 'finished_good' && (
+                              <span className="text-[var(--status-danger)]">
+                                {' '}
+                                *
+                              </span>
+                            )}
+                          </FieldLabel>
+                          {selectedItemType === 'finished_good' && (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger
+                                  type="button"
+                                  aria-label="Why finished goods need initial stock"
+                                  className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition hover:text-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                                >
+                                  <CircleAlert aria-hidden="true" size={15} />
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  Finished goods require an initial stock value
+                                  when created.
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          )}
+                        </div>
+                        <Controller
+                          name="initialStock"
+                          control={control}
+                          render={({ field }) => (
+                            <input
+                              id="initial-stock"
+                              type="number"
+                              min={0}
+                              step={1}
+                              value={field.value ?? ''}
+                              disabled={isBundle}
+                              aria-invalid={Boolean(formErrors.initialStock)}
+                              onChange={(event) => {
+                                const value =
+                                  event.target.value === ''
+                                    ? undefined
+                                    : Number(event.target.value);
+                                field.onChange(value);
+                                if (value !== undefined) {
+                                  clearErrors('initialStock');
+                                }
+                              }}
+                              placeholder={
+                                isBundle ? 'Not used for bundles' : '0'
+                              }
+                              className={inputClass(
+                                !!formErrors.initialStock,
+                                isBundle,
+                              )}
+                            />
+                          )}
+                        />
+                        {isBundle && (
+                          <FieldDescription>
+                            Initial stock is not used for bundle items.
+                          </FieldDescription>
+                        )}
+                        {formErrors.initialStock?.message && (
+                          <FieldError>
+                            {formErrors.initialStock.message}
+                          </FieldError>
+                        )}
+                      </Field>
+                    )}
+
+                    {editingId && (
+                      <Controller
+                        name="isDisabled"
+                        control={control}
+                        render={({ field }) => (
+                          <Field
+                            orientation="horizontal"
+                            data-item-field="disable"
+                            className="items-start"
+                          >
+                            <Checkbox
+                              id="disable-item"
+                              name={field.name}
+                              aria-label="Disable item"
+                              checked={field.value}
+                              onBlur={field.onBlur}
+                              onCheckedChange={field.onChange}
+                            />
+                            <FieldContent>
+                              <FieldTitle>Disable item</FieldTitle>
+                              <FieldDescription className="flex items-center gap-1.5">
+                                <CircleAlert
+                                  aria-hidden="true"
+                                  className="shrink-0"
+                                  size={14}
+                                />
+                                Marks this item as inactive.
+                              </FieldDescription>
+                            </FieldContent>
+                          </Field>
+                        )}
                       />
                     )}
-                  />
-                </FormField>
-              )}
-
-              <FormField label="Item image" className="sm:col-span-2">
-                <div className="flex items-center gap-3 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-muted)]/50 p-2.5">
-                  {imageUrl ? (
-                    <img
-                      src={imageUrl}
-                      alt="Item preview"
-                      className="h-12 w-12 shrink-0 rounded-lg border border-[var(--border)] object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-foreground)] text-[var(--primary)]">
-                      <ImageIcon size={18} />
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-medium text-[var(--primary)] transition hover:bg-[var(--surface-muted)]">
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleImageFileChange}
-                          className="sr-only"
-                        />
-                        Upload image
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShowImageUrlInput((current) => !current)
-                        }
-                        className="text-xs font-medium text-[var(--accent)] underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                      >
-                        {showImageUrlInput ? 'Hide image URL' : 'Use image URL'}
-                      </button>
-                    </div>
-                    <p className="mt-1 text-[10px] text-[var(--muted)]">
-                      Max 1.5 MB. PNG or JPG.
-                    </p>
                   </div>
-                </div>
-                {showImageUrlInput && (
-                  <input
-                    {...register('imageUrl')}
-                    type="text"
-                    inputMode="url"
-                    placeholder="Paste an image URL"
-                    className={inputClass(false)}
-                  />
-                )}
-              </FormField>
 
-              <FormField
-                label="Description"
-                htmlFor="item-description"
-                className="sm:col-span-2"
-              >
-                <textarea
-                  id="item-description"
-                  {...register('description')}
-                  rows={1}
-                  placeholder="Add a short description..."
-                  className={`${inputClass(false)} min-h-10 resize-y`}
-                />
-              </FormField>
+                  {!isBundle && (
+                    <Controller
+                      name="isMaintainStock"
+                      control={control}
+                      render={({ field }) => (
+                        <Field
+                          orientation="horizontal"
+                          className="items-start rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/40 p-3"
+                        >
+                          <Checkbox
+                            id="maintain-stock"
+                            name={field.name}
+                            aria-label="Maintain stock"
+                            checked={field.value}
+                            onBlur={field.onBlur}
+                            onCheckedChange={field.onChange}
+                          />
+                          <FieldContent>
+                            <FieldTitle>Maintain stock</FieldTitle>
+                            <FieldDescription>
+                              Track on-hand inventory for this item.
+                            </FieldDescription>
+                          </FieldContent>
+                        </Field>
+                      )}
+                    />
+                  )}
+                </FieldGroup>
+              </section>
             </div>
-            <div className="flex shrink-0 justify-end gap-2 border-t border-[var(--border)] px-6 py-4">
+            <div className="flex shrink-0 justify-end gap-2 border-t border-[var(--border)] px-4 py-3">
               <AppButton
                 variant="secondary"
                 onClick={closeForm}
@@ -1277,6 +1675,54 @@ export default function ProductsPage() {
           </form>
         </DrawerContent>
       </Drawer>
+
+      <AppDialog
+        open={categoryDialogOpen}
+        onClose={closeCategoryDialog}
+        title="New item category"
+        description="Add a category for items in this store."
+        size="sm"
+      >
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => void handleCreateCategory(event)}
+        >
+          <label className="text-sm font-medium" htmlFor="item-category-name">
+            Category name
+          </label>
+          <input
+            id="item-category-name"
+            autoFocus
+            required
+            maxLength={100}
+            value={newCategoryName}
+            onChange={(event) => setNewCategoryName(event.target.value)}
+            placeholder="e.g. Beverages"
+            className={inputClass(false)}
+          />
+          <div className="flex justify-end gap-2">
+            <AppButton
+              type="button"
+              variant="secondary"
+              onClick={closeCategoryDialog}
+              disabled={createCategoryMutation.isPending}
+            >
+              Cancel
+            </AppButton>
+            <AppButton
+              type="submit"
+              disabled={
+                !newCategoryName.trim() || createCategoryMutation.isPending
+              }
+            >
+              <Plus size={14} />
+              <span className="ml-2">
+                {createCategoryMutation.isPending ? 'Creating…' : 'Create'}
+              </span>
+            </AppButton>
+          </div>
+        </form>
+      </AppDialog>
 
       {/* Delete confirmation */}
       <ConfirmDeleteDialog
@@ -1316,12 +1762,17 @@ export default function ProductsPage() {
 // Sub-components
 // ---------------------------------------------------------------------------
 
-function inputClass(hasError: boolean) {
-  return `w-full rounded-[12px] border bg-[var(--surface-muted)] px-4 py-3 text-sm outline-none transition focus:ring-2 ${
-    hasError
-      ? 'border-[var(--status-danger)] focus:border-[var(--status-danger)] focus:ring-[var(--status-danger)]/15'
-      : 'border-[var(--border)] focus:border-[var(--accent)] focus:ring-[var(--accent)]/15'
-  }`;
+function inputClass(hasError: boolean, disabled = false) {
+  const borderClass = hasError
+    ? 'border-[var(--status-danger)]'
+    : 'border-[var(--border)]';
+  const interactionClass = disabled
+    ? 'cursor-not-allowed opacity-60'
+    : hasError
+      ? 'transition focus:ring-2 focus:border-[var(--status-danger)] focus:ring-[var(--status-danger)]/15'
+      : 'transition focus:ring-2 focus:border-[var(--accent)] focus:ring-[var(--accent)]/15';
+
+  return `w-full rounded-[12px] border bg-[var(--surface-muted)] px-4 py-3 text-sm outline-none ${borderClass} ${interactionClass}`;
 }
 
 function selectClass() {

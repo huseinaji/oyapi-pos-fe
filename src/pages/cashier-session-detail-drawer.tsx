@@ -4,8 +4,6 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   FileText,
   LogIn,
   LogOut,
@@ -17,6 +15,7 @@ import {
 import { AppButton } from '@/components/ui/app-button';
 import { AppDialog } from '@/components/ui/app-dialog';
 import { Input } from '@/components/ui/input';
+import { TablePagination } from '@/components/ui/table-pagination';
 import {
   Drawer,
   DrawerContent,
@@ -74,10 +73,6 @@ function filterStockRows(rows: SessionStockRow[], query: string) {
       row.name.toLocaleLowerCase().includes(normalizedQuery) ||
       row.itemId.toLocaleLowerCase().includes(normalizedQuery),
   );
-}
-
-function getStockPageCount(totalItems: number) {
-  return Math.max(1, Math.ceil(totalItems / SESSION_ITEMS_PAGE_SIZE));
 }
 
 function getStockPage(rows: SessionStockRow[], page: number) {
@@ -383,42 +378,7 @@ export function CashierSessionDetailDrawer({
               </DrawerHeader>
 
               <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-5">
-                <dl className="grid gap-x-5 gap-y-4 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/50 p-4 sm:grid-cols-2">
-                  <SessionInfo
-                    icon={LogIn}
-                    label="Opened"
-                    value={formatDate(session.openedAt)}
-                  />
-                  <SessionInfo
-                    icon={FileText}
-                    label="Opened by"
-                    value={session.openedBy.username}
-                  />
-                  <SessionInfo
-                    icon={CalendarClock}
-                    label="Open for"
-                    value={formatDuration(session.openedAt, session.closedAt)}
-                  />
-                  <SessionInfo
-                    icon={Package}
-                    label="Starting cash"
-                    value={
-                      session.openingCash === undefined
-                        ? '—'
-                        : formatRp(session.openingCash)
-                    }
-                  />
-                  <SessionInfo
-                    icon={LogOut}
-                    label="Closed"
-                    value={formatDate(session.closedAt)}
-                  />
-                  <SessionInfo
-                    icon={CalendarClock}
-                    label="Closed by"
-                    value={session.closer?.username ?? 'Not closed'}
-                  />
-                </dl>
+               
 
                 {transactionsQuery.isError ? (
                   <p
@@ -448,11 +408,11 @@ export function CashierSessionDetailDrawer({
                           aria-label={`${cashShare.toFixed(0)} percent of sales were paid in cash`}
                         >
                           <span
-                            className="h-full bg-[var(--card-muted)] transition-[width]"
+                            className="h-full bg-[var(--status-pending)] transition-[width]"
                             style={{ width: `${cashShare}%` }}
                           />
                           <span
-                            className="h-full flex-1 bg-[var(--status-success)]"
+                            className="h-full flex-1 bg-[var(--band-text-muted)]"
                             aria-hidden="true"
                           />
                         </div>
@@ -572,27 +532,12 @@ export function CashierSessionDetailDrawer({
                           className="h-10 rounded-full pl-9"
                         />
                       </div>
-                      <p
-                        className="text-xs text-[var(--muted)]"
-                        aria-live="polite"
-                      >
-                        Showing{' '}
-                        {filteredStockRows.length === 0
-                          ? 0
-                          : itemPage * SESSION_ITEMS_PAGE_SIZE + 1}
-                        –
-                        {Math.min(
-                          (itemPage + 1) * SESSION_ITEMS_PAGE_SIZE,
-                          filteredStockRows.length,
-                        )}{' '}
-                        of {filteredStockRows.length} matching items
-                      </p>
                     </div>
                   )}
 
                   {filteredStockRows.length > 0 ? (
                     <>
-                      <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
+                      <div className="overflow-x-auto border-t border-[var(--border)]">
                         <Table>
                           <TableHeader className="bg-[var(--surface-muted)]">
                             <TableRow>
@@ -666,9 +611,7 @@ export function CashierSessionDetailDrawer({
                       {stockRows.length > SESSION_ITEMS_PAGE_SIZE && (
                         <SessionItemsPager
                           page={itemPage}
-                          pageCount={getStockPageCount(
-                            filteredStockRows.length,
-                          )}
+                          totalItems={filteredStockRows.length}
                           onPageChange={setItemPage}
                         />
                       )}
@@ -918,9 +861,7 @@ export function CashierSessionDetailDrawer({
                 {stockRows.length > SESSION_ITEMS_PAGE_SIZE && (
                   <SessionItemsPager
                     page={closingItemPage}
-                    pageCount={getStockPageCount(
-                      filteredClosingStockRows.length,
-                    )}
+                    totalItems={filteredClosingStockRows.length}
                     onPageChange={setClosingItemPage}
                   />
                 )}
@@ -1188,50 +1129,22 @@ function ClosingStepIndicator({ step }: { step: 'count' | 'review' }) {
 
 function SessionItemsPager({
   page,
-  pageCount,
+  totalItems,
   onPageChange,
 }: {
   page: number;
-  pageCount: number;
+  totalItems: number;
   onPageChange: (page: number) => void;
 }) {
-  if (pageCount <= 1) return null;
-
-  const buttonClassName =
-    'inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--border)] px-3 text-xs font-medium text-[var(--primary)] transition hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:pointer-events-none disabled:opacity-45';
-
   return (
-    <nav
-      className="flex items-center justify-between gap-3"
-      aria-label="Session items pagination"
-    >
-      <button
-        type="button"
-        className={buttonClassName}
-        onClick={() => onPageChange(page - 1)}
-        disabled={page === 0}
-        aria-label="Previous session items"
-      >
-        <ChevronLeft size={14} aria-hidden="true" />
-        Previous
-      </button>
-      <span
-        className="text-xs tabular-nums text-[var(--muted)]"
-        aria-live="polite"
-      >
-        Page {page + 1} of {pageCount}
-      </span>
-      <button
-        type="button"
-        className={buttonClassName}
-        onClick={() => onPageChange(page + 1)}
-        disabled={page >= pageCount - 1}
-        aria-label="Next session items"
-      >
-        Next
-        <ChevronRight size={14} aria-hidden="true" />
-      </button>
-    </nav>
+    <TablePagination
+      pagination={{ pageIndex: page, pageSize: SESSION_ITEMS_PAGE_SIZE }}
+      totalItems={totalItems}
+      onPageChange={onPageChange}
+      hidePageSizeSelector
+      itemLabel="matching item"
+      itemLabelPlural="matching items"
+    />
   );
 }
 

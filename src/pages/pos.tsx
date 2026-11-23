@@ -325,7 +325,7 @@ export default function PosPage() {
         </div>
       </div>
 
-      <div className="hidden h-full min-h-0 w-[400px] shrink-0 border-l border-[var(--border)] xl:flex xl:flex-col">
+      <div className="hidden h-full min-h-0 w-[400px] shrink-0 xl:flex xl:flex-col">
         <CartPanel
           products={products}
           storeId={storeId}

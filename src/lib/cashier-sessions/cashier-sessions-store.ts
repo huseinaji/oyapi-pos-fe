@@ -9,6 +9,8 @@ export const cashierSessionQueryKeys = {
   all: ['cashier-sessions'] as const,
   list: (storeId?: string) =>
     [...cashierSessionQueryKeys.all, storeId] as const,
+  current: (storeId?: string) =>
+    [...cashierSessionQueryKeys.list(storeId), 'current'] as const,
   page: (
     storeId: string | undefined,
     page: number,
@@ -24,13 +26,29 @@ export const cashierSessionQueryKeys = {
     ] as const,
 };
 
-export function useCashierSessionsQuery(storeId?: string) {
+type CashierSessionQueryOptions = {
+enabled?: boolean;
+};
+
+export function useCashierSessionsQuery(
+storeId?: string,
+options: CashierSessionQueryOptions = {},
+) {
   return useQuery({
     queryKey: cashierSessionQueryKeys.list(storeId),
     queryFn: () => cashierSessionsApi.list(storeId!),
-    enabled: Boolean(storeId),
+  enabled: Boolean(storeId) && (options.enabled ?? true),
     refetchOnWindowFocus: true,
   });
+}
+
+export function useCashierCurrentSessionQuery(storeId?: string) {
+return useQuery({
+  queryKey: cashierSessionQueryKeys.current(storeId),
+  queryFn: () => cashierSessionsApi.currentSession(storeId!),
+  enabled: Boolean(storeId),
+  refetchOnWindowFocus: true,
+});
 }
 
 export function useCashierSessionsPageQuery(
@@ -38,11 +56,12 @@ export function useCashierSessionsPageQuery(
   page: number,
   limit: number,
   filters: { status?: 'active' | 'closed' } = {},
+options: CashierSessionQueryOptions = {},
 ) {
   return useQuery({
     queryKey: cashierSessionQueryKeys.page(storeId, page, limit, filters),
     queryFn: () => cashierSessionsApi.listPage(storeId!, page, limit, filters),
-    enabled: Boolean(storeId),
+  enabled: Boolean(storeId) && (options.enabled ?? true),
     refetchOnWindowFocus: true,
   });
 }

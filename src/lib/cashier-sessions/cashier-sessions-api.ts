@@ -30,6 +30,19 @@ type PosSessionItemResponse = {
   };
 };
 
+type PosSessionOperatorResponse =
+  | string
+  | {
+      id?: string | number;
+      userId?: string | number;
+      sub?: string | number;
+      username?: string;
+      user?: {
+        id?: string | number;
+        username?: string;
+      } | null;
+    };
+
 export type PosSessionResponse = {
   id: string;
   storeId: string;
@@ -42,12 +55,12 @@ export type PosSessionResponse = {
   status: string;
   createdAt: string;
   updatedAt: string;
-  createdBy: string;
+  createdBy: PosSessionOperatorResponse;
   openingCash?: number;
   actualCash?: number | null;
   remarks?: string | null;
   closedAt: string | null;
-  closedBy: string | null;
+  closedBy: PosSessionOperatorResponse | null;
   items: PosSessionItemResponse[];
 };
 
@@ -69,10 +82,13 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 function mapOperator(value: unknown): CashierOperator {
   const raw = asRecord(value);
-  const id = raw.id ?? raw.userId ?? raw.sub ?? value;
+  const user = asRecord(raw.user);
+  const id = raw.id ?? raw.userId ?? raw.sub ?? user.id ?? value;
+  const username = raw.username ?? user.username;
   return {
     userId: typeof id === 'string' || typeof id === 'number' ? String(id) : '',
-    username: String(raw.username ?? raw.name ?? raw.email ?? 'Cashier'),
+    username:
+      typeof username === 'string' && username.trim() ? username : 'Cashier',
   };
 }
 
@@ -122,6 +138,12 @@ function mapSession(value: PosSessionResponse): CashierSession {
 }
 
 export const cashierSessionsApi = {
+  currentSession: async (storeId: string) => {
+    const response = await Api.get<PosSessionResponse | null>(
+      `${sessionsPath(storeId)}/current-session`,
+    );
+    return response.data ? mapSession(response.data) : null;
+  },
   listPage: async (
     storeId: string,
     page: number,

@@ -163,17 +163,48 @@ test.describe('Authentication and route guards', () => {
     ).toBeVisible();
   });
 
-  test('requests cashier-session history with the visible page size', async ({
+  test('uses the current session without requesting history as a cashier', async ({
+    page,
+  }) => {
+    const historyRequests: URL[] = [];
+    const currentSessionRequests: URL[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith('/pos-session')) historyRequests.push(url);
+      if (url.pathname.endsWith('/current-session'))
+        currentSessionRequests.push(url);
+    });
+    await installApiMocks(page, {
+      authenticated: true,
+      storeRole: 'cashier',
+      posSessionOpen: true,
+    });
+    await page.goto('/cashier-sessions');
+    await expect(
+      page.getByRole('heading', { name: 'Cashier sessions', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText('Sesi Kasir Aktif')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Session Documents' }),
+    ).toHaveCount(0);
+
+    expect(currentSessionRequests.length).toBeGreaterThan(0);
+    expect(historyRequests).toHaveLength(0);
+  });
+
+  test('requests paginated session history for store admins', async ({
     page,
   }) => {
     const sessionRequests: URL[] = [];
     page.on('request', (request) => {
       const url = new URL(request.url());
-      if (url.pathname.endsWith('/pos-session')) {
-        sessionRequests.push(url);
-      }
+      if (url.pathname.endsWith('/pos-session')) sessionRequests.push(url);
     });
-    await installApiMocks(page, { authenticated: true, userRole: 'CASHIER' });
+    await installApiMocks(page, {
+      authenticated: true,
+      storeRole: 'admin',
+      userRole: 'ADMIN',
+    });
     await page.goto('/cashier-sessions');
     await expect(
       page.getByRole('heading', { name: 'Cashier sessions', exact: true }),
@@ -184,14 +215,6 @@ test.describe('Authentication and route guards', () => {
         (url) =>
           url.searchParams.get('page') === '1' &&
           url.searchParams.get('limit') === '10',
-      ),
-    ).toBe(true);
-    expect(
-      sessionRequests.some(
-        (url) =>
-          url.searchParams.get('page') === '1' &&
-          url.searchParams.get('limit') === '1' &&
-          url.searchParams.get('status') === 'active',
       ),
     ).toBe(true);
   });

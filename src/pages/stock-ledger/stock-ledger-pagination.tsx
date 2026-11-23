@@ -8,5 +8,11 @@ type StockLedgerPaginationProps<TData> = {
 export function StockLedgerPagination<TData>({
   table,
 }: StockLedgerPaginationProps<TData>) {
-  return <TablePagination table={table} />;
+  return (
+    <TablePagination
+      table={table}
+      itemLabel="entry"
+      itemLabelPlural="entries"
+    />
+  );
 }

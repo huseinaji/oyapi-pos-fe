@@ -9,6 +9,7 @@ import type {
   SalesInvoiceDateFilters,
   SalesInvoice,
   SalesInvoiceFilters,
+  UpdateSalesInvoiceDto,
 } from '@/lib/transaction/transaction-types';
 import type { Transaction } from './transaction-types';
 import { productQueryKeys } from '@/lib/product/product-store';
@@ -52,7 +53,10 @@ export const mapInvoice = (invoice: SalesInvoice): Transaction => ({
   tax: 0,
   total: invoice.totalAmount,
   cashier: invoice.creator?.username ?? 'System',
-  date: formatTransactionDate(invoice.createdAt),
+  date: formatTransactionDate(invoice.createdAt, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }),
   recordedAt: invoice.createdAt,
   items: (invoice.salesInvoiceItems ?? []).map((item) => ({
     id: item.id,
@@ -66,7 +70,10 @@ export const mapInvoice = (invoice: SalesInvoice): Transaction => ({
   })),
 });
 
-export function useTransactionsQuery(filters: SalesInvoiceFilters = {}) {
+export function useTransactionsQuery(
+  filters: SalesInvoiceFilters = {},
+  options: { enabled?: boolean } = {},
+) {
   const storeId = useMeQuery().data?.store?.storeId;
   return useQuery({
     queryKey: transactionQueryKeys.list(storeId, filters),
@@ -74,7 +81,7 @@ export function useTransactionsQuery(filters: SalesInvoiceFilters = {}) {
       const invoices = await transactionsApi.list(storeId!, filters);
       return invoices.map(mapInvoice);
     },
-    enabled: Boolean(storeId),
+    enabled: Boolean(storeId) && (options.enabled ?? true),
     refetchOnWindowFocus: true,
   });
 }
@@ -150,6 +157,24 @@ export function useCompleteTransactionMutation() {
         queryKey: transactionQueryKeys.detail(storeId, id),
       });
       void queryClient.invalidateQueries({ queryKey: productQueryKeys.all });
+    },
+  });
+}
+
+export function useUpdateTransactionMutation() {
+  const queryClient = useQueryClient();
+  const storeId = useMeQuery().data?.store?.storeId;
+
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateSalesInvoiceDto }) => {
+      if (!storeId)
+        throw new Error('Select a store before updating an invoice.');
+      return transactionsApi.update(storeId, id, body);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: transactionQueryKeys.all,
+      });
     },
   });
 }

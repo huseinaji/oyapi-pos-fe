@@ -77,10 +77,10 @@ export default function ForgotPasswordPage() {
             className="text-[2.25rem] xl:text-[2.75rem] font-extrabold leading-tight tracking-[-0.02em] mb-4"
             style={{ color: 'var(--primary-foreground)' }}
           >
-            Technology that makes work easier, not harder.
+            Teknologi untuk membuat usaha lebih mudah dijalankan.
           </h2>
           <p className="text-base" style={{ color: 'var(--primary-muted)' }}>
-            Built by UMKM owners, for UMKM owners.
+            Dibuat oleh pelaku UMKM, untuk pelaku UMKM.
           </p>
         </div>
         <div className="flex items-center gap-2">

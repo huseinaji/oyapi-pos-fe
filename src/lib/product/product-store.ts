@@ -137,6 +137,7 @@ export function useDeleteProductMutation() {
 export const mapProduct = (item: ApiItem): Product => ({
   id: item.id,
   name: item.name,
+  imageFileId: item.imageFileId,
   imageUrl: item.imageUrl,
   category: item.category?.name ?? '',
   categoryId: item.categoryId ?? undefined,
@@ -150,11 +151,15 @@ export const mapProduct = (item: ApiItem): Product => ({
 
 const mapSellableProduct = (
   item: SellableItemResponse,
-  category?: Pick<ApiItem, 'category' | 'categoryId'>,
+  category?: Pick<
+    ApiItem,
+    'category' | 'categoryId' | 'imageFileId' | 'imageUrl'
+  >,
 ): Product => ({
   id: item.id,
   name: item.name,
-  imageUrl: item.imageUrl,
+  imageFileId: item.imageFileId ?? category?.imageFileId,
+  imageUrl: item.imageUrl ?? category?.imageUrl,
   category: category?.category?.name ?? '',
   categoryId: category?.categoryId ?? undefined,
   price: item.sellingPrice,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -100,6 +100,8 @@ import {
 import { ItemsPagination } from './items-pagination';
 import { ItemsTable } from './items-table';
 import { ItemDetailDrawer } from './item-detail-drawer';
+import { ProductImage } from '@/components/shared/product-image';
+import { fileStorageApi } from '@/lib/file-storage/file-storage-api';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -108,6 +110,7 @@ import { ItemDetailDrawer } from './item-detail-drawer';
 const itemSchema = z
   .object({
     name: z.string().trim().min(1, 'Item name is required.'),
+    imageFileId: z.string().optional(),
     imageUrl: z.string().optional(),
     description: z.string(),
     type: z.string().min(1, 'Item type is required.'),
@@ -155,6 +158,7 @@ type ItemForm = z.infer<typeof itemSchema>;
 
 const emptyForm: ItemForm = {
   name: '',
+  imageFileId: '',
   imageUrl: '',
   description: '',
   type: ITEM_TYPE_OPTIONS[0],
@@ -199,7 +203,9 @@ function formatUom(uom: string): string {
   return ITEM_UOM_LABELS[uom as ItemUom] ?? uom.toUpperCase();
 }
 
-function renderItemThumbnail(item: Pick<ApiItem, 'name' | 'imageUrl'>) {
+function renderItemThumbnail(
+  item: Pick<ApiItem, 'name' | 'imageFileId' | 'imageUrl'>,
+) {
   return (
     <div
       data-slot="item-thumbnail"
@@ -209,14 +215,12 @@ function renderItemThumbnail(item: Pick<ApiItem, 'name' | 'imageUrl'>) {
         aria-hidden="true"
         className="absolute inset-0 m-auto size-4 text-[var(--muted)]"
       />
-      {item.imageUrl && (
-        <img
-          src={item.imageUrl}
+      {(item.imageUrl || item.imageFileId) && (
+        <ProductImage
+          src={item.imageUrl ?? undefined}
+          fileId={item.imageFileId}
           alt=""
           className="absolute inset-0 size-full object-cover"
-          onError={(event) => {
-            event.currentTarget.style.visibility = 'hidden';
-          }}
         />
       )}
     </div>
@@ -226,6 +230,7 @@ function renderItemThumbnail(item: Pick<ApiItem, 'name' | 'imageUrl'>) {
 function itemToForm(item: ApiItem): ItemForm {
   return {
     name: item.name,
+    imageFileId: item.imageFileId ?? '',
     imageUrl: item.imageUrl ?? '',
     description: item.description ?? '',
     type: item.type ?? ITEM_TYPE_OPTIONS[0],
@@ -245,7 +250,9 @@ function itemToForm(item: ApiItem): ItemForm {
 function formToDto(form: ItemForm): CreateItemDto {
   return {
     name: form.name.trim(),
-    ...(form.imageUrl?.trim() ? { imageUrl: form.imageUrl.trim() } : {}),
+    ...(form.imageFileId?.trim()
+      ? { imageFileId: form.imageFileId.trim() }
+      : {}),
     description: form.description.trim(),
     type: form.type.trim(),
     ...(form.categoryId ? { categoryId: form.categoryId } : {}),
@@ -272,7 +279,7 @@ function formToUpdateDto(form: ItemForm): UpdateItemDto {
   const { initialStock: _initialStock, ...updateDto } = formToDto(form);
   return {
     ...updateDto,
-    imageUrl: form.imageUrl?.trim() ?? '',
+    imageFileId: form.imageFileId?.trim() || null,
     status: form.isDisabled ? 'inactive' : 'active',
   };
 }
@@ -321,7 +328,8 @@ export default function ProductsPage() {
   const storeError = productsQuery.isError ? 'Failed to load items' : null;
 
   const [formOpen, setFormOpen] = useState(false);
-  const [showImageUrlInput, setShowImageUrlInput] = useState(false);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const imageUploadRequestId = useRef(0);
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -355,6 +363,7 @@ export default function ProductsPage() {
     remove: removeComponent,
   } = useFieldArray({ control, name: 'itemComponents' });
   const imageUrl = watch('imageUrl');
+  const imageFileId = watch('imageFileId');
   const selectedItemType = watch('type');
   const isBundle = selectedItemType === 'item_bundle';
   const maintainStock = watch('isMaintainStock');
@@ -365,7 +374,7 @@ export default function ProductsPage() {
     sellingPrice > 0 ? Math.round((marginAmount / sellingPrice) * 100) : 0;
   const selectedComponents = watch('itemComponents');
 
-  const handleImageFileChange = (
+  const handleImageFileChange = async (
     event: React.ChangeEvent<HTMLInputElement>,
   ) => {
     const file = event.target.files?.[0];
@@ -380,17 +389,32 @@ export default function ProductsPage() {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setValue('imageUrl', reader.result, {
-          shouldDirty: true,
-          shouldValidate: true,
+    const requestId = ++imageUploadRequestId.current;
+    setIsUploadingImage(true);
+    try {
+      const uploadedImage = await fileStorageApi.uploadImage(file);
+      if (requestId !== imageUploadRequestId.current) return;
+
+      setValue('imageFileId', uploadedImage.id, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+      setValue('imageUrl', uploadedImage.url, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+      toast.success('Item image uploaded');
+    } catch (error) {
+      if (requestId === imageUploadRequestId.current) {
+        toast.error('Unable to upload item image', {
+          description: extractApiError(error),
         });
       }
-    };
-    reader.onerror = () => toast.error('Unable to read the image file.');
-    reader.readAsDataURL(file);
+    } finally {
+      if (requestId === imageUploadRequestId.current) {
+        setIsUploadingImage(false);
+      }
+    }
   };
 
   // Unique categories derived from loaded items
@@ -427,19 +451,19 @@ export default function ProductsPage() {
   // ---------------------------------------------------------------------------
 
   const openNew = () => {
+    imageUploadRequestId.current += 1;
+    setIsUploadingImage(false);
     setEditingId(null);
-    setShowImageUrlInput(false);
     reset(emptyForm);
     setFormApiError(null);
     setFormOpen(true);
   };
 
   const openEdit = (item: ApiItem) => {
+    imageUploadRequestId.current += 1;
+    setIsUploadingImage(false);
     setDetailOpen(false);
     setEditingId(item.id);
-    setShowImageUrlInput(
-      Boolean(item.imageUrl && !item.imageUrl.startsWith('data:')),
-    );
     reset(itemToForm(item));
     setFormApiError(null);
     setFormOpen(true);
@@ -451,6 +475,8 @@ export default function ProductsPage() {
   };
 
   const closeForm = () => {
+    imageUploadRequestId.current += 1;
+    setIsUploadingImage(false);
     setFormOpen(false);
     setEditingId(null);
     setFormApiError(null);
@@ -495,6 +521,7 @@ export default function ProductsPage() {
   // ---------------------------------------------------------------------------
 
   const handleSave = async (formState: ItemForm) => {
+    if (isUploadingImage) return;
     setFormApiError(null);
     if (
       !editingId &&
@@ -789,7 +816,7 @@ export default function ProductsPage() {
       >
         <div className="flex flex-col gap-3 px-5 pb-4">
           <div className="flex flex-col gap-2 sm:flex-row">
-            <label className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15">
+            <label className="flex h-10 min-w-0 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15">
               <Search size={16} className="shrink-0 text-[var(--muted)]" />
               <input
                 value={query}
@@ -819,7 +846,7 @@ export default function ProductsPage() {
             >
               <SelectTrigger
                 aria-label="Filter by item type"
-                className="h-10 w-full rounded-xl border-[var(--border)] bg-[var(--card)] px-3 text-[var(--primary)] sm:w-44"
+                className="w-full rounded-xl border-[var(--border)] px-3 text-[var(--primary)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--card)] hover:text-[var(--accent)] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 active:scale-[0.99] active:bg-[var(--card)] data-[popup-open]:border-[var(--accent)] data-[popup-open]:bg-[var(--card)] data-[popup-open]:ring-2 data-[popup-open]:ring-[var(--accent)]/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-44"
               >
                 <SelectValue>
                   {selectedType === 'all'
@@ -989,14 +1016,18 @@ export default function ProductsPage() {
                 </h3>
                 <FieldGroup className="mt-4 gap-4">
                   <div className="flex items-center gap-3 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-muted)]/50 p-3">
-                    {imageUrl ? (
-                      <img
-                        src={imageUrl}
+                    {imageUrl || imageFileId ? (
+                      <ProductImage
+                        src={imageUrl || undefined}
+                        fileId={imageFileId}
                         alt="Item preview"
                         className="size-14 shrink-0 rounded-lg border border-[var(--border)] object-cover"
-                        onError={(event) => {
-                          event.currentTarget.style.visibility = 'hidden';
-                        }}
+                        onUrlRefresh={(url) =>
+                          setValue('imageUrl', url, {
+                            shouldDirty: true,
+                            shouldValidate: true,
+                          })
+                        }
                       />
                     ) : (
                       <div className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-foreground)] text-[var(--primary)]">
@@ -1007,36 +1038,41 @@ export default function ProductsPage() {
                       <p className="text-sm font-semibold text-[var(--primary)]">
                         Item image
                       </p>
-                      <p className="mt-0.5 text-xs text-[var(--muted)]">
-                        Max 1.5 MB. PNG, JPG, or WebP.
+                      <p
+                        className="mt-0.5 text-xs text-[var(--muted)]"
+                        aria-live="polite"
+                      >
+                        {isUploadingImage
+                          ? 'Uploading image…'
+                          : 'Max 1.5 MB. PNG, JPG, or WebP.'}
                       </p>
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 text-xs font-medium text-[var(--primary)] transition hover:bg-[var(--surface-muted)] focus-within:outline-none focus-within:ring-2 focus-within:ring-[var(--accent)]">
+                        <label
+                          className={`inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 text-xs font-medium text-[var(--primary)] transition focus-within:outline-none focus-within:ring-2 focus-within:ring-[var(--accent)] ${
+                            isUploadingImage
+                              ? 'cursor-wait opacity-60'
+                              : 'cursor-pointer hover:bg-[var(--surface-muted)]'
+                          }`}
+                        >
                           <input
                             type="file"
                             accept="image/*"
                             onChange={handleImageFileChange}
+                            disabled={isUploadingImage}
                             className="sr-only"
                           />
-                          Upload image
+                          {isUploadingImage ? 'Uploading…' : 'Upload image'}
                         </label>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setShowImageUrlInput((current) => !current)
-                          }
-                          className="text-xs font-medium text-[var(--accent)] underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                        >
-                          {showImageUrlInput
-                            ? 'Hide image URL'
-                            : 'Use image URL'}
-                        </button>
-                        {imageUrl && (
+                        {(imageUrl || imageFileId) && (
                           <button
                             type="button"
-                            onClick={() =>
-                              setValue('imageUrl', '', { shouldDirty: true })
-                            }
+                            onClick={() => {
+                              setValue('imageFileId', '', {
+                                shouldDirty: true,
+                              });
+                              setValue('imageUrl', '', { shouldDirty: true });
+                            }}
+                            disabled={isUploadingImage}
                             aria-label="Remove item image"
                             className="inline-flex size-7 items-center justify-center rounded-md text-[var(--muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--status-danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                           >
@@ -1046,18 +1082,6 @@ export default function ProductsPage() {
                       </div>
                     </div>
                   </div>
-                  {showImageUrlInput && (
-                    <FormField label="Image URL" htmlFor="item-image-url">
-                      <input
-                        id="item-image-url"
-                        {...register('imageUrl')}
-                        type="text"
-                        inputMode="url"
-                        placeholder="Paste an image URL"
-                        className={inputClass(false)}
-                      />
-                    </FormField>
-                  )}
                   <FormField
                     label="Item name"
                     htmlFor="item-name"
@@ -1653,22 +1677,28 @@ export default function ProductsPage() {
               <AppButton
                 variant="secondary"
                 onClick={closeForm}
-                disabled={isSaving}
+                disabled={isSaving || isUploadingImage}
               >
                 Cancel
               </AppButton>
               <AppButton
                 variant="primary"
                 type="submit"
-                disabled={isSaving || (Boolean(editingId) && !isFormDirty)}
+                disabled={
+                  isSaving ||
+                  isUploadingImage ||
+                  (Boolean(editingId) && !isFormDirty)
+                }
               >
                 <Save size={14} />
                 <span className="ml-2">
                   {isSaving
                     ? 'Saving…'
-                    : editingId
-                      ? 'Save changes'
-                      : 'Create item'}
+                    : isUploadingImage
+                      ? 'Uploading image…'
+                      : editingId
+                        ? 'Save changes'
+                        : 'Create item'}
                 </span>
               </AppButton>
             </div>

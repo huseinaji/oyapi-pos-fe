@@ -124,6 +124,156 @@ async function openSessionDetails(
   ).toBeVisible();
 }
 
+test.describe('Cashier session opening state', () => {
+  test('shows an open-session CTA when the current session is not found', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await installApiMocks(page, {
+      authenticated: true,
+      posSessionOpen: false,
+    });
+    await page.route(
+      `**/api/v1/store/${STORE_ID}/pos-session/current-session`,
+      (route) =>
+        route.fulfill({
+          status: 404,
+          json: { statusCode: 404, message: 'Current session not found' },
+        }),
+    );
+
+    await page.goto('/cashier-sessions');
+    await expect(
+      page.getByRole('heading', {
+        name: 'Buka sesi kasir untuk memulai shift',
+      }),
+    ).toBeVisible();
+    await expect(page.getByText('Menunggu Pembukaan')).toBeVisible();
+    await page.screenshot({
+      path: 'test-results/cashier-session-opening-mobile.png',
+    });
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.screenshot({
+      path: 'test-results/cashier-session-opening-desktop.png',
+    });
+
+    await page.getByRole('button', { name: 'Open Cashier' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Open cashier' }),
+    ).toBeVisible();
+    const openingCash = page.getByLabel('Starting cash for the session');
+    await expect(openingCash).toHaveValue('150000');
+    await expect(
+      page.getByRole('button', { name: 'Rp 150.000' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await page.screenshot({
+      path: 'test-results/cashier-session-opening-modal-desktop.png',
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({
+      path: 'test-results/cashier-session-opening-modal-mobile.png',
+    });
+    await page.getByRole('button', { name: 'Rp 300.000' }).click();
+    await expect(openingCash).toHaveValue('300000');
+    await expect(
+      page.getByRole('button', { name: 'Rp 300.000' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('keeps a retry action when loading the current session fails', async ({
+    page,
+  }) => {
+    await installApiMocks(page, {
+      authenticated: true,
+      posSessionOpen: false,
+    });
+    await page.route(
+      `**/api/v1/store/${STORE_ID}/pos-session/current-session`,
+      (route) =>
+        route.fulfill({
+          status: 500,
+          json: { statusCode: 500, message: 'Server error' },
+        }),
+    );
+
+    await page.goto('/cashier-sessions');
+    const sessionError = page.getByRole('alert');
+    await expect(sessionError).toContainText(
+      'Sesi kasir belum dapat dimuat. Periksa koneksi, lalu coba lagi.',
+      { timeout: 15_000 },
+    );
+    await expect(
+      page.getByRole('button', { name: 'Open Cashier' }),
+    ).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Coba lagi' })).toBeVisible();
+  });
+
+  test('tracks opening item stock and never offers bundles', async ({
+    page,
+  }) => {
+    await installApiMocks(page, {
+      authenticated: true,
+      posSessionOpen: false,
+    });
+    await page.route(
+      `**/api/v1/store/${STORE_ID}/pos-session/current-session`,
+      (route) =>
+        route.fulfill({
+          status: 404,
+          json: { statusCode: 404, message: 'Current session not found' },
+        }),
+    );
+    await page.route(`**/api/v1/store/${STORE_ID}/items*`, async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith('/items/categories')) {
+        await route.fallback();
+        return;
+      }
+
+      const items = TEST_ITEMS.map((item) =>
+        item.type === 'item_bundle' ? { ...item, isMaintainStock: true } : item,
+      );
+      await route.fulfill({
+        status: 200,
+        json: { count: items.length, rows: items },
+      });
+    });
+
+    await page.goto('/cashier-sessions');
+    await page.getByRole('button', { name: 'Open Cashier' }).click();
+    await page.getByRole('button', { name: 'Tambah baris item' }).click();
+    await page.getByRole('button', { name: 'Select item for row 1' }).click();
+    await expect(
+      page.getByRole('option', { name: /adonan filling/i }),
+    ).toHaveCount(0);
+    await page.getByRole('option', { name: /^adonan \(Bin 20 pcs\)$/ }).click();
+
+    await expect(page.getByLabel('Physical count for adonan')).toHaveValue(
+      '20',
+    );
+    await expect(page.getByText('Bin:', { exact: true })).toBeVisible();
+    await expect(page.getByText('Reserved:', { exact: true })).toBeVisible();
+    await expect(page.getByText('Actual Bin:', { exact: true })).toBeVisible();
+    await expect(page.getByText('18 pcs', { exact: true })).toBeVisible();
+    await page.screenshot({
+      path: 'test-results/cashier-session-opening-items-desktop.png',
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({
+      path: 'test-results/cashier-session-opening-items-mobile.png',
+    });
+    await page.getByRole('button', { name: 'Isi cepat' }).click();
+    await expect(
+      page.getByRole('button', { name: /Select item for row \d+/ }),
+    ).toHaveCount(12);
+    await expect(
+      page.getByRole('button', { name: 'Isi cepat' }),
+    ).toBeDisabled();
+  });
+});
+
 test.describe('Cashier session detail drawer', () => {
   test('searches and filters session documents by supported statuses', async ({
     page,

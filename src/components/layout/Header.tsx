@@ -4,6 +4,9 @@ import { Link, useLocation } from 'react-router';
 import { Bell, LogOut, Moon, Settings, Store, Sun, Users } from 'lucide-react';
 import type { AuthUser } from '@/lib/auth/auth-store';
 import { useLogoutMutation } from '@/lib/auth/auth-store';
+import { useCashierCurrentSessionQuery } from '@/lib/cashier-sessions/cashier-sessions-store';
+import { CashierSessionDetailDrawer } from '@/pages/cashier-session-detail-drawer';
+import type { CashierSession } from '@/lib/cashier-sessions/cashier-sessions-types';
 import { useUIStore } from '@/stores/ui-store';
 import {
   Breadcrumb,
@@ -144,6 +147,13 @@ export default function Header({ currentUser, isDark, theme }: HeaderProps) {
   const { isMobile, state } = useSidebar();
   const logoutMutation = useLogoutMutation();
   const setTheme = useUIStore((state) => state.setTheme);
+  const cashierSessionQuery = useCashierCurrentSessionQuery(
+    currentUser?.store?.storeId,
+  );
+  const [selectedSession, setSelectedSession] = useState<CashierSession | null>(
+    null,
+  );
+  const [sessionDrawerOpen, setSessionDrawerOpen] = useState(false);
   const [headerPanel, setHeaderPanel] = useState<
     'notifications' | 'profile' | null
   >(null);
@@ -215,6 +225,54 @@ export default function Header({ currentUser, isDark, theme }: HeaderProps) {
         </div>
 
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          {currentUser?.store?.storeId &&
+            (cashierSessionQuery.isPending ? (
+              <div
+                role="status"
+                aria-label="Memuat status sesi kasir"
+                className="inline-flex h-9 max-w-[42vw] items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium text-[var(--muted)] sm:max-w-none"
+              >
+                <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[var(--muted)]" />
+                <span className="truncate">Memuat sesi</span>
+              </div>
+            ) : cashierSessionQuery.isError ? (
+              <div
+                role="status"
+                title={
+                  cashierSessionQuery.error instanceof Error
+                    ? cashierSessionQuery.error.message
+                    : 'Status sesi kasir tidak dapat dimuat'
+                }
+                className="inline-flex h-9 max-w-[42vw] items-center gap-2 rounded-lg border border-[var(--status-danger)]/30 bg-[var(--status-danger)]/10 px-3 text-xs font-medium text-[var(--status-danger)] sm:max-w-none"
+              >
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--status-danger)]" />
+                <span className="truncate">Sesi unavailable</span>
+              </div>
+            ) : cashierSessionQuery.data?.status === 'OPEN' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedSession(cashierSessionQuery.data);
+                  setSessionDrawerOpen(true);
+                }}
+                aria-haspopup="dialog"
+                aria-expanded={sessionDrawerOpen}
+                className="inline-flex h-9 max-w-[42vw] items-center gap-2 rounded-lg border border-[var(--status-success)]/40 bg-[var(--status-success)]/10 px-3 text-xs font-semibold text-[var(--status-success)] transition-colors hover:bg-[var(--status-success)]/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 sm:max-w-none"
+                title={`Lihat detail sesi ${cashierSessionQuery.data.id}`}
+              >
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--status-success)]" />
+                <span className="truncate">Kasir Open</span>
+                <span className="hidden shrink-0 font-mono text-[10px] sm:inline">
+                  {cashierSessionQuery.data.id.slice(0, 8).toUpperCase()}
+                </span>
+              </button>
+            ) : (
+              <div className="inline-flex h-9 max-w-[42vw] items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-xs font-medium text-[var(--muted)] sm:max-w-none">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--muted)]" />
+                <span className="truncate">Kasir Closed</span>
+              </div>
+            ))}
+
           <button
             type="button"
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
@@ -322,6 +380,22 @@ export default function Header({ currentUser, isDark, theme }: HeaderProps) {
           )}
         </div>
       </div>
+
+      {selectedSession && (
+        <CashierSessionDetailDrawer
+          session={selectedSession}
+          open={sessionDrawerOpen}
+          onOpenChange={setSessionDrawerOpen}
+          onCloseAnimationEnd={() => {
+            if (!sessionDrawerOpen) setSelectedSession(null);
+          }}
+          openClosingDialog={false}
+          onClosingDialogOpenChange={() => undefined}
+          canClose={false}
+          isClosing={false}
+          onCloseSession={() => undefined}
+        />
+      )}
     </header>
   );
 }

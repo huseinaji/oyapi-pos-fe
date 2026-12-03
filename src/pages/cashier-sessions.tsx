@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   Trash2,
+  WandSparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppButton } from '@/components/ui/app-button';
@@ -47,7 +48,6 @@ import {
   type ColumnDef,
   type PaginationState,
 } from '@tanstack/react-table';
-import { ITEM_TYPE_OPTIONS } from '@/lib/product/product-types';
 import { TablePagination } from '@/components/ui/table-pagination';
 import { formatRp } from '@/lib/transaction-utils';
 import { useGetCurrentStoreQuery } from '@/lib/stores/store-store';
@@ -69,6 +69,9 @@ const SESSION_STATUS_OPTIONS: {
   { value: 'active', label: 'Aktif' },
   { value: 'closed', label: 'Ditutup' },
 ];
+
+const DEFAULT_OPENING_CASH = 150_000;
+const OPENING_CASH_PRESETS = [0, 100_000, 150_000, 300_000, 500_000] as const;
 
 function formatDate(value?: string): string {
   if (!value) return '—';
@@ -119,6 +122,24 @@ export default function CashierSessionsPage() {
   const activeSessionQuery = useCashierCurrentSessionQuery(storeId);
   const openMutation = useOpenCashierSessionMutation(storeId);
   const closeMutation = useCloseCashierSessionMutation(storeId);
+  const lastClosedSession = useMemo(
+    () =>
+      (allSessionsQuery.data ?? []).reduce<CashierSession | null>(
+        (latest, session) => {
+          if (session.status !== 'CLOSED') return latest;
+          if (
+            !latest ||
+            Date.parse(session.closedAt ?? session.openedAt) >
+              Date.parse(latest.closedAt ?? latest.openedAt)
+          ) {
+            return session;
+          }
+          return latest;
+        },
+        null,
+      ),
+    [allSessionsQuery.data],
+  );
   const matchingSessions = useMemo(() => {
     if (!normalizedSessionSearch) return [];
 
@@ -175,6 +196,64 @@ export default function CashierSessionsPage() {
     { posSessionId: activeSession?.id },
     { enabled: Boolean(activeSession?.id) },
   );
+  const lastSessionTransactionsQuery = useTransactionsQuery(
+    { posSessionId: lastClosedSession?.id },
+    {
+      enabled: Boolean(
+        isStoreAdmin &&
+        !activeSessionQuery.isLoading &&
+        !activeSessionQuery.isError &&
+        !activeSession &&
+        lastClosedSession?.id,
+      ),
+    },
+  );
+  const lastSessionCashDifference = useMemo(() => {
+    if (
+      lastClosedSession?.actualCash === undefined ||
+      lastSessionTransactionsQuery.isLoading ||
+      lastSessionTransactionsQuery.isError
+    ) {
+      return undefined;
+    }
+
+    const cashSales = (lastSessionTransactionsQuery.data ?? []).reduce(
+      (total, transaction) =>
+        transaction.status === 'complete' &&
+        transaction.paymentMethod === 'cash'
+          ? total + transaction.total
+          : total,
+      0,
+    );
+
+    return Number(
+      (
+        lastClosedSession.actualCash -
+        ((lastClosedSession.openingCash ?? 0) + cashSales)
+      ).toFixed(2),
+    );
+  }, [
+    lastClosedSession,
+    lastSessionTransactionsQuery.data,
+    lastSessionTransactionsQuery.isError,
+    lastSessionTransactionsQuery.isLoading,
+  ]);
+  const lastSessionLabel = !isStoreAdmin
+    ? 'Tidak tersedia'
+    : allSessionsQuery.isLoading
+      ? 'Memuat…'
+      : allSessionsQuery.isError
+        ? 'Tidak tersedia'
+        : lastClosedSession
+          ? formatDate(lastClosedSession.closedAt ?? lastClosedSession.openedAt)
+          : 'Belum ada sesi';
+  const lastSessionDifferenceLabel = !isStoreAdmin
+    ? 'Tidak tersedia'
+    : lastSessionCashDifference === undefined
+      ? lastClosedSession && lastSessionTransactionsQuery.isLoading
+        ? 'Memuat…'
+        : 'Tidak tersedia'
+      : `${lastSessionCashDifference > 0 ? '+' : ''}${formatRp(lastSessionCashDifference)}`;
   const [currentTime, setCurrentTime] = useState(() => Date.now());
   const salesSummary = useMemo(
     () =>
@@ -196,9 +275,10 @@ export default function CashierSessionsPage() {
     activeSession?.openingCash === undefined || !salesAvailable
       ? undefined
       : activeSession.openingCash + salesSummary.cash;
-  console.log(user?.store?.role)
+  console.log(user?.store?.role);
   const canCloseSession = Boolean(
-    user?.store?.role === 'admin' || activeSession?.openedBy.userId === user?.sub,
+    user?.store?.role === 'admin' ||
+    activeSession?.openedBy.userId === user?.sub,
   );
   const [openingDialogOpen, setOpeningDialogOpen] = useState(false);
   const [documentSession, setDocumentSession] = useState<CashierSession | null>(
@@ -206,7 +286,7 @@ export default function CashierSessionsPage() {
   );
   const [documentDrawerOpen, setDocumentDrawerOpen] = useState(false);
   const [closingDialogOpen, setClosingDialogOpen] = useState(false);
-  const [openingCash, setOpeningCash] = useState('');
+  const [openingCash, setOpeningCash] = useState(String(DEFAULT_OPENING_CASH));
   const [openingStockRows, setOpeningStockRows] = useState<OpeningStockRow[]>(
     [],
   );
@@ -369,9 +449,8 @@ export default function CashierSessionsPage() {
     getCoreRowModel: getCoreRowModel(),
     getRowId: (session) => session.id,
   });
-  // filter tidak muncul untuk item bundle
   const availableItems = (productsQuery.data?.rows ?? []).filter(
-    (i) => i.type !== ITEM_TYPE_OPTIONS[2],
+    (item) => item.type !== 'item_bundle' && item.isMaintainStock,
   );
 
   const selectableItems = availableItems.filter(
@@ -387,7 +466,7 @@ export default function CashierSessionsPage() {
       )
       .map((item) => ({
         value: item.id,
-        label: `${item.name} · bin ${item.bin?.actualQty ?? 0} ${item.uom}`,
+        label: `${item.name} (Bin ${item.bin?.actualQty ?? 0} ${item.bin?.uom ?? item.uom})`,
       }));
   const addOpeningRow = () => {
     openingRowId.current += 1;
@@ -395,6 +474,32 @@ export default function CashierSessionsPage() {
       ...current,
       { id: openingRowId.current, itemId: '', quantity: '' },
     ]);
+  };
+  const fillOpeningItems = () => {
+    const selectedItemIds = new Set(
+      openingStockRows.map((row) => row.itemId).filter(Boolean),
+    );
+    const itemsToAdd = availableItems.filter(
+      (item) => !selectedItemIds.has(item.id),
+    );
+    const rowsToAdd = itemsToAdd.map((item) => {
+      openingRowId.current += 1;
+      return {
+        id: openingRowId.current,
+        itemId: item.id,
+        quantity: String(item.bin?.actualQty ?? 0),
+      };
+    });
+
+    setOpeningStockRows((current) => {
+      const currentItemIds = new Set(
+        current.map((row) => row.itemId).filter(Boolean),
+      );
+      return [
+        ...current.filter((row) => row.itemId),
+        ...rowsToAdd.filter((row) => !currentItemIds.has(row.itemId)),
+      ];
+    });
   };
   const selectOpeningItem = (rowId: number, itemId: string) => {
     const item = availableItems.find((candidate) => candidate.id === itemId);
@@ -458,7 +563,7 @@ export default function CashierSessionsPage() {
         openingStock,
       });
       setOpeningDialogOpen(false);
-      setOpeningCash('');
+      setOpeningCash(String(DEFAULT_OPENING_CASH));
       setOpeningStockRows([]);
       toast.success('Cashier opened', {
         description: 'POS session opened with the recorded starting cash.',
@@ -676,42 +781,81 @@ export default function CashierSessionsPage() {
           </section>
         </div>
       ) : (
-        <SectionCard title="Current session">
+        <section
+          aria-labelledby="open-session-title"
+          className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-sm"
+        >
           {activeSessionQuery.isLoading ? (
-            <p className="py-5 text-sm text-[var(--muted)]">
-              Loading cashier session...
+            <p className="p-5 text-sm text-[var(--muted)]">
+              Memuat sesi kasir…
             </p>
           ) : activeSessionQuery.isError ? (
-            <div className="flex flex-col items-start gap-3 py-4">
-              <p className="text-sm text-[var(--status-danger)]">
-                Unable to load cashier documents.
+            <div className="flex flex-col items-start gap-3 p-5 sm:p-6">
+              <p className="text-sm text-[var(--status-danger)]" role="alert">
+                Sesi kasir belum dapat dimuat. Periksa koneksi, lalu coba lagi.
               </p>
               <AppButton
                 variant="secondary"
                 onClick={() => void activeSessionQuery.refetch()}
               >
-                Retry
+                Coba lagi
               </AppButton>
             </div>
           ) : (
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="font-medium">No cashier session is open</p>
-                <p className="mt-1 text-sm text-[var(--muted)]">
-                  Add the starting cash amount. Opening stock counts are
-                  optional.
-                </p>
+            <>
+              <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6">
+                <div className="min-w-0">
+                  <h2
+                    id="open-session-title"
+                    className="text-xl font-semibold text-[var(--heading)] sm:text-2xl"
+                  >
+                    Buka sesi kasir untuk memulai shift
+                  </h2>
+                  <p className="mt-1 text-sm font-medium text-[var(--accent-strong)]">
+                    {currentStoreQuery.data?.name ?? 'Toko saat ini'}
+                  </p>
+                  <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">
+                    Catat modal awal kas laci untuk mulai menerima transaksi di
+                    terminal POS. Stok bin dikelola otomatis oleh sistem selama
+                    sesi berjalan.
+                  </p>
+                </div>
+                <AppButton
+                  onClick={() => setOpeningDialogOpen(true)}
+                  disabled={!storeId || openMutation.isPending}
+                >
+                  <LogIn size={15} aria-hidden="true" />
+                  <span className="ml-2">Open Cashier</span>
+                </AppButton>
               </div>
-              <AppButton
-                onClick={() => setOpeningDialogOpen(true)}
-                disabled={!storeId || openMutation.isPending}
-              >
-                <LogIn size={15} />
-                <span className="ml-2">Open cashier</span>
-              </AppButton>
-            </div>
+              <Separator className="bg-[var(--border)]" />
+              <dl className="grid divide-y divide-[var(--border)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                <div className="px-5 py-4 sm:px-6">
+                  <dt className="text-xs text-[var(--muted)]">
+                    Status Terminal
+                  </dt>
+                  <dd className="mt-1 text-sm font-semibold text-[var(--status-success)]">
+                    Menunggu Pembukaan
+                  </dd>
+                </div>
+                <div className="px-5 py-4 sm:px-6">
+                  <dt className="text-xs text-[var(--muted)]">Sesi Terakhir</dt>
+                  <dd className="mt-1 text-sm font-medium text-[var(--primary)]">
+                    {lastSessionLabel}
+                  </dd>
+                </div>
+                <div className="px-5 py-4 sm:px-6">
+                  <dt className="text-xs text-[var(--muted)]">
+                    Selisih Terakhir
+                  </dt>
+                  <dd className="mt-1 text-sm font-medium tabular-nums text-[var(--primary)]">
+                    {lastSessionDifferenceLabel}
+                  </dd>
+                </div>
+              </dl>
+            </>
           )}
-        </SectionCard>
+        </section>
       )}
 
       {isStoreAdmin && (
@@ -861,7 +1005,7 @@ export default function CashierSessionsPage() {
         open={openingDialogOpen}
         onClose={() => {
           setOpeningDialogOpen(false);
-          setOpeningCash('');
+          setOpeningCash(String(DEFAULT_OPENING_CASH));
           setOpeningStockRows([]);
         }}
         title="Open cashier"
@@ -886,46 +1030,99 @@ export default function CashierSessionsPage() {
               />
             </span>
           </label>
-          {productsQuery.isError && (
-            <div
-              className="flex items-center justify-between gap-3 text-sm text-[var(--status-danger)]"
-              role="alert"
-            >
-              <span>
-                Opening items could not be loaded. You can still open the
-                session with cash only.
-              </span>
-              <AppButton
-                variant="secondary"
-                onClick={() => void productsQuery.refetch()}
-              >
-                Retry
-              </AppButton>
-            </div>
-          )}
-          <div className="overflow-x-auto border-y border-[var(--border)]">
-            <Table className="w-full table-fixed">
-              <TableHeader className="bg-[var(--surface-muted)]">
-                <TableRow>
-                  <TableHead className="h-9 w-[58%] px-3">Item / bin</TableHead>
-                  <TableHead className="h-9 w-[26%] px-2">
-                    <span className="block leading-4">Count</span>
-                  </TableHead>
-                  <TableHead className="h-9 w-11 px-0">
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {openingStockRows.length ? (
-                  openingStockRows.map((row) => {
-                    const item = availableItems.find(
-                      (candidate) => candidate.id === row.itemId,
-                    );
+          <div
+            role="group"
+            aria-label="Starting cash shortcuts"
+            className="flex flex-wrap gap-2"
+          >
+            {OPENING_CASH_PRESETS.map((amount) => {
+              const isSelected =
+                openingCash !== '' && Number(openingCash) === amount;
 
-                    return (
-                      <TableRow key={row.id}>
-                        <TableCell className="px-2 py-1.5">
+              return (
+                <button
+                  key={amount}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setOpeningCash(String(amount))}
+                  className={`min-h-8 rounded-md border px-3 py-1 text-xs font-medium tabular-nums transition hover:border-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 focus-visible:ring-offset-1 ${
+                    isSelected
+                      ? 'border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]'
+                      : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)]'
+                  }`}
+                >
+                  {formatRp(amount)}
+                </button>
+              );
+            })}
+          </div>
+          <section
+            aria-labelledby="starting-items-heading"
+            className="space-y-2"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3
+                  id="starting-items-heading"
+                  className="text-sm font-semibold text-[var(--primary)]"
+                >
+                  Starting items (optional)
+                </h3>
+                <p className="mt-0.5 text-xs text-[var(--muted)]">
+                  Pilih item dan bin yang ingin diaudit saat tutup kasir.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={fillOpeningItems}
+                disabled={
+                  productsQuery.isLoading ||
+                  productsQuery.isError ||
+                  selectableItems.length === 0
+                }
+                className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)]/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <WandSparkles size={14} aria-hidden="true" />
+                Isi cepat
+              </button>
+            </div>
+
+            {productsQuery.isError && (
+              <div
+                className="flex items-center justify-between gap-3 text-sm text-[var(--status-danger)]"
+                role="alert"
+              >
+                <span>
+                  Opening items could not be loaded. You can still open the
+                  session with cash only.
+                </span>
+                <AppButton
+                  variant="secondary"
+                  onClick={() => void productsQuery.refetch()}
+                >
+                  Retry
+                </AppButton>
+              </div>
+            )}
+
+            {openingStockRows.length > 0 ? (
+              <div className="overflow-hidden rounded-xl border border-[var(--border)] divide-y divide-[var(--border)]">
+                {openingStockRows.map((row) => {
+                  const item = availableItems.find(
+                    (candidate) => candidate.id === row.itemId,
+                  );
+                  const binQuantity = item?.bin?.actualQty ?? 0;
+                  const reservedQuantity = item?.bin?.reservedQty ?? 0;
+                  const availableQuantity = Math.max(
+                    0,
+                    binQuantity - reservedQuantity,
+                  );
+                  const unit = item?.bin?.uom ?? item?.uom ?? '';
+
+                  return (
+                    <div key={row.id} className="p-2">
+                      <div className="grid grid-cols-[minmax(0,1fr)_4.25rem_2rem] items-center gap-1.5">
+                        <div className="min-w-0 rounded-lg border border-[var(--border)]">
                           <AppSelect
                             value={row.itemId}
                             onValueChange={(itemId) =>
@@ -937,90 +1134,107 @@ export default function CashierSessionsPage() {
                             placeholder={
                               productsQuery.isLoading
                                 ? 'Loading items...'
-                                : 'Select item'
+                                : 'Choose item / bin...'
                             }
                             disabled={productsQuery.isLoading}
                             aria-label={`Select item for row ${row.id}`}
                           />
-                        </TableCell>
-                        <TableCell className="px-2 py-1.5">
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            value={row.quantity}
-                            onChange={(event) =>
-                              setOpeningStockRows((current) =>
-                                current.map((currentRow) =>
-                                  currentRow.id === row.id
-                                    ? {
-                                        ...currentRow,
-                                        quantity: event.target.value,
-                                      }
-                                    : currentRow,
-                                ),
-                              )
-                            }
-                            disabled={!row.itemId}
-                            className="h-11 w-full min-w-0 rounded-[8px] border border-[var(--border)] bg-[var(--surface-muted)] px-2 text-right text-sm text-[var(--primary)] outline-none focus:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
-                            aria-label={
-                              item
-                                ? `Physical count for ${item.name}`
-                                : `Physical count for row ${row.id}`
-                            }
-                          />
-                        </TableCell>
-                        <TableCell className="px-0 py-1">
-                          <button
-                            type="button"
-                            aria-label={`Remove ${item?.name ?? `row ${row.id}`}`}
-                            onClick={() =>
-                              setOpeningStockRows((current) =>
-                                current.filter(
-                                  (currentRow) => currentRow.id !== row.id,
-                                ),
-                              )
-                            }
-                            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--status-danger)]/10 hover:text-[var(--status-danger)]"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-                ) : (
-                  <TableRow>
-                    <TableCell
-                      colSpan={3}
-                      className="h-14 text-center text-sm text-[var(--muted)]"
-                    >
-                      No items yet. Add a row to start.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                        </div>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          inputMode="decimal"
+                          value={row.quantity}
+                          onChange={(event) =>
+                            setOpeningStockRows((current) =>
+                              current.map((currentRow) =>
+                                currentRow.id === row.id
+                                  ? {
+                                      ...currentRow,
+                                      quantity: event.target.value,
+                                    }
+                                  : currentRow,
+                              ),
+                            )
+                          }
+                          disabled={!row.itemId}
+                          className="h-11 w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--card)] px-1 text-center text-sm tabular-nums text-[var(--primary)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 disabled:cursor-not-allowed disabled:opacity-50"
+                          aria-label={
+                            item
+                              ? `Physical count for ${item.name}`
+                              : `Physical count for row ${row.id}`
+                          }
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Remove ${item?.name ?? `row ${row.id}`}`}
+                          onClick={() =>
+                            setOpeningStockRows((current) =>
+                              current.filter(
+                                (currentRow) => currentRow.id !== row.id,
+                              ),
+                            )
+                          }
+                          className="inline-flex h-9 w-8 items-center justify-center rounded-md text-[var(--muted)] transition hover:bg-[var(--status-danger)]/10 hover:text-[var(--status-danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30"
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                        </button>
+                      </div>
+                      {item && (
+                        <dl className="mt-1 flex flex-wrap gap-x-3 px-1 text-[10px] leading-4 text-[var(--muted)] tabular-nums">
+                          <div className="flex gap-1">
+                            <dt>Bin:</dt>
+                            <dd>
+                              {binQuantity} {unit}
+                            </dd>
+                          </div>
+                          <div className="flex gap-1">
+                            <dt>Reserved:</dt>
+                            <dd>
+                              {reservedQuantity} {unit}
+                            </dd>
+                          </div>
+                          <div className="flex gap-1 font-medium text-[var(--accent)]">
+                            <dt>Actual Bin:</dt>
+                            <dd>
+                              {availableQuantity} {unit}
+                            </dd>
+                          </div>
+                        </dl>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : productsQuery.isError ? null : (
+              <p className="py-2 text-center text-xs text-[var(--muted)]">
+                {productsQuery.isLoading
+                  ? 'Loading stock items...'
+                  : availableItems.length === 0
+                    ? 'No stock-managed items available to count.'
+                    : 'No items added. Add a row or use quick fill.'}
+              </p>
+            )}
 
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-[var(--muted)]">
-              {openingStockRows.filter((row) => row.itemId).length} opening
-              items
-            </span>
-            <AppButton
-              variant="secondary"
+            <button
+              type="button"
               onClick={addOpeningRow}
               disabled={
                 productsQuery.isLoading ||
                 productsQuery.isError ||
                 selectableItems.length === 0
               }
+              className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-medium text-[var(--primary)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Plus size={15} />
-              <span className="ml-2">Add row</span>
-            </AppButton>
-          </div>
+              <Plus size={14} aria-hidden="true" />
+              Tambah baris item
+            </button>
+            <p className="text-xs text-[var(--muted)]">
+              {openingStockRows.filter((row) => row.itemId).length} opening
+              items
+            </p>
+          </section>
 
           <div className="sticky bottom-0 z-10 -mx-5 -mb-4 space-y-3 border-t border-[var(--border)] bg-[var(--card)] px-5 pb-4 pt-3">
             <p className="text-xs text-[var(--muted)]">
@@ -1031,7 +1245,7 @@ export default function CashierSessionsPage() {
                 variant="secondary"
                 onClick={() => {
                   setOpeningDialogOpen(false);
-                  setOpeningCash('');
+                  setOpeningCash(String(DEFAULT_OPENING_CASH));
                   setOpeningStockRows([]);
                 }}
               >

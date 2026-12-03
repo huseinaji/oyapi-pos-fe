@@ -33,6 +33,7 @@ export type ApiItem = {
   name: string;
   storeId: string;
   status: 'active' | 'inactive';
+  imageFileId?: string | null;
   imageUrl?: string | null;
   categoryId: string | null;
   category: ApiItemCategory | null;
@@ -59,6 +60,7 @@ export type SellableItemResponse = {
   id: string;
   storeId: string;
   name: string;
+  imageFileId?: string | null;
   imageUrl?: string | null;
   status: 'active' | 'inactive';
   type: string;
@@ -95,7 +97,7 @@ export type StoreItemCategoryListResponse = {
 /** POST /api/v1/store/{storeId}/items — request body */
 export type CreateItemDto = {
   name: string;
-  imageUrl?: string;
+  imageFileId?: string | null;
   type: string;
   uom: string;
   categoryId?: string;
@@ -117,12 +119,12 @@ export type UpdateItemDto = Partial<
   Pick<
     CreateItemDto,
     | 'name'
+    | 'imageFileId'
     | 'categoryId'
     | 'description'
     | 'uom'
     | 'basePrice'
     | 'sellingPrice'
-    | 'imageUrl'
   >
 > & {
   status?: 'active' | 'inactive';

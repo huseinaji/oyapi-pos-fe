@@ -76,7 +76,7 @@ export const navItems: NavItem[] = [
     items: [
       {
         href: '/',
-        label: 'Dashboard',
+        label: 'Beranda',
         icon: 'LayoutGrid',
         roles: ['admin'],
       },

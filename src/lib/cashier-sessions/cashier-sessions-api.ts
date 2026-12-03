@@ -1,4 +1,4 @@
-import { Api } from '../api';
+import { Api, ApiError } from '../api';
 import { fetchAllPages, type PaginatedResponse } from '@/lib/api/pagination';
 import type {
   CashierOperator,
@@ -139,10 +139,15 @@ function mapSession(value: PosSessionResponse): CashierSession {
 
 export const cashierSessionsApi = {
   currentSession: async (storeId: string) => {
-    const response = await Api.get<PosSessionResponse | null>(
-      `${sessionsPath(storeId)}/current-session`,
-    );
-    return response.data ? mapSession(response.data) : null;
+    try {
+      const response = await Api.get<PosSessionResponse | null>(
+        `${sessionsPath(storeId)}/current-session`,
+      );
+      return response.data ? mapSession(response.data) : null;
+    } catch (error) {
+      if (error instanceof ApiError && error.statusCode === 404) return null;
+      throw error;
+    }
   },
   listPage: async (
     storeId: string,

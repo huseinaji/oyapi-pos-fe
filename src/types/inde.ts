@@ -1,6 +1,7 @@
 export type Product = {
   id: string;
   name: string;
+  imageFileId?: string | null;
   imageUrl?: string | null;
   description: string;
   category: string;

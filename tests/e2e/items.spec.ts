@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import {
   BUNDLE_ITEM_ID,
   installApiMocks,
+  TEST_ITEMS,
   type ApiMockOptions,
 } from './fixtures';
 
@@ -86,6 +87,7 @@ test.describe('Items catalog', () => {
   test('filters items by type and resets pagination when the type changes', async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await openItemsPage(page);
     await page.getByRole('button', { name: 'Next' }).click();
     await expect(page.locator('[aria-live="polite"]:visible')).toHaveText(
@@ -94,6 +96,15 @@ test.describe('Items catalog', () => {
     const typeFilter = page.getByRole('combobox', {
       name: 'Filter by item type',
     });
+    await expect(typeFilter).toHaveCSS(
+      'background-color',
+      'rgb(255, 255, 255)',
+    );
+    await typeFilter.hover();
+    await expect(typeFilter).toHaveCSS(
+      'background-color',
+      'rgb(255, 255, 255)',
+    );
     const searchField = page
       .getByRole('textbox', { name: 'Search items' })
       .locator('xpath=..');
@@ -102,6 +113,10 @@ test.describe('Items catalog', () => {
     );
     await expect(typeFilter).toHaveCSS('border-radius', searchRadius);
     await typeFilter.click();
+    await expect(typeFilter).toHaveCSS(
+      'background-color',
+      'rgb(255, 255, 255)',
+    );
     await page.getByRole('option', { name: 'Raw Material' }).click();
 
     await expect(
@@ -280,6 +295,145 @@ test.describe('Items catalog', () => {
         initialStock: 0,
       },
     });
+  });
+
+  test('uploads product images and refreshes an expired presigned URL', async ({
+    page,
+  }) => {
+    const writes = await installApiMocks(page, { authenticated: true });
+    const expiredUrl = 'https://files.test/item-image?signature=expired';
+    const refreshedUrl = 'https://files.test/item-image?signature=refreshed';
+    let viewUrlRequests = 0;
+    let purposeFieldIndex = -1;
+    let fileFieldIndex = -1;
+
+    await page.route('**/api/v1/file-storage/upload', async (route) => {
+      const body = route.request().postDataBuffer()?.toString() ?? '';
+      purposeFieldIndex = body.indexOf('name="purpose"');
+      fileFieldIndex = body.indexOf('name="file"');
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 'uploaded-image-id' }),
+      });
+    });
+    await page.route(
+      '**/api/v1/file-storage/uploaded-image-id/view-url',
+      async (route) => {
+        viewUrlRequests += 1;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            url: viewUrlRequests === 1 ? expiredUrl : refreshedUrl,
+            expiresIn: 3600,
+          }),
+        });
+      },
+    );
+    await page.route('https://files.test/**', async (route) => {
+      if (route.request().url() === expiredUrl) {
+        await route.fulfill({ status: 403, body: 'Expired URL' });
+        return;
+      }
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/r3sAAAAASUVORK5CYII=',
+          'base64',
+        ),
+      });
+    });
+
+    await page.goto('/products');
+    await page.getByRole('button', { name: 'Add item' }).first().click();
+    const form = page.getByRole('dialog', { name: 'New item' });
+    await form.getByRole('textbox', { name: 'Item name' }).fill('Image item');
+    await form.locator('input[type="file"]').setInputFiles({
+      name: 'product.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('test image'),
+    });
+
+    const preview = form.locator('img[alt="Item preview"]');
+    await expect(preview).toHaveAttribute('src', refreshedUrl);
+    await expect.poll(() => viewUrlRequests).toBe(2);
+    expect(purposeFieldIndex).toBeGreaterThanOrEqual(0);
+    expect(fileFieldIndex).toBeGreaterThan(purposeFieldIndex);
+
+    await form.locator('input[type="number"]').nth(1).fill('2000');
+    await form.getByRole('button', { name: 'Create item' }).click();
+
+    await expect(form).toBeHidden();
+    expect(writes[0]).toMatchObject({
+      method: 'POST',
+      path: '/api/v1/store/test-store/items',
+      body: {
+        name: 'Image item',
+        imageFileId: 'uploaded-image-id',
+      },
+    });
+    expect(writes[0].body).not.toHaveProperty('imageUrl');
+  });
+
+  test('loads the image for a product saved with an image file ID', async ({
+    page,
+  }) => {
+    await installApiMocks(page, { authenticated: true });
+    const imageUrl = 'https://files.test/stored-image?signature=current';
+    const product = {
+      ...TEST_ITEMS[1],
+      imageFileId: 'stored-image-id',
+      imageUrl: null,
+    };
+    let viewUrlRequests = 0;
+
+    await page.route('**/api/v1/store/test-store/items*', async (route) => {
+      const url = new URL(route.request().url());
+      const rows = url.searchParams.has('type') ? [] : [product];
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ count: rows.length, rows }),
+      });
+    });
+    await page.route(
+      '**/api/v1/file-storage/stored-image-id/view-url',
+      async (route) => {
+        viewUrlRequests += 1;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ url: imageUrl, expiresIn: 3600 }),
+        });
+      },
+    );
+    await page.route('https://files.test/**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/r3sAAAAASUVORK5CYII=',
+          'base64',
+        ),
+      });
+    });
+
+    await page.goto('/products');
+    await expect(
+      page.getByRole('heading', { name: 'Items', exact: true }).last(),
+    ).toBeVisible();
+    await page
+      .locator('table:visible')
+      .getByText('croffle icecream', { exact: true })
+      .click();
+
+    const detailImage = page.locator('img[alt="croffle icecream"]');
+    await expect(detailImage).toBeVisible();
+    await expect(detailImage).toHaveAttribute('src', imageUrl);
+    await expect.poll(() => viewUrlRequests).toBe(1);
   });
 
   test('shows initial stock disabled for bundle items when creating', async ({

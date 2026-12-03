@@ -30,6 +30,7 @@ import { useSettingsStore } from '../stores/settings-store';
 import { formatRp } from '../lib/transaction-utils';
 import { ApiError } from '@/lib/api/index';
 import { ProductGridSkeleton } from '../components/ui/skeleton';
+import { ProductImage } from '@/components/shared/product-image';
 import { usePosProductsQuery } from '@/lib/product/product-store';
 import { useCreatePOSTransactionMutation } from '@/lib/transaction/transaction-store';
 import type { SalesInvoice } from '@/lib/transaction/transaction-types';
@@ -349,9 +350,6 @@ export default function PosPage() {
 // Product card — shadcn Card, image as first child (largest highlight)
 // ---------------------------------------------------------------------------
 
-const PLACEHOLDER_IMG =
-  'https://upload.wikimedia.org/wikipedia/commons/4/4a/Croffles_5.jpg';
-
 function ProductCard({
   product,
   inCartQty,
@@ -370,7 +368,7 @@ function ProductCard({
   onDecrease: () => void;
 }) {
   const isOutOfStock = product.stock <= 0;
-  const hasImage = Boolean(product.imageUrl);
+  const hasImage = Boolean(product.imageUrl || product.imageFileId);
 
   return (
     <Card
@@ -388,8 +386,9 @@ function ProductCard({
         className={`relative aspect-video w-full overflow-hidden ${!hasImage ? 'bg-[var(--primary-foreground)]' : ''}`}
       >
         {hasImage ? (
-          <img
-            src={product.imageUrl || PLACEHOLDER_IMG}
+          <ProductImage
+            src={product.imageUrl ?? undefined}
+            fileId={product.imageFileId}
             alt={product.name}
             className="h-full w-full object-cover brightness-90 dark:brightness-75"
           />

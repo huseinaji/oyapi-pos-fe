@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppButton } from '@/components/ui/app-button';
+import { ProductImage } from '@/components/shared/product-image';
 import {
   Drawer,
   DrawerContent,
@@ -110,9 +111,10 @@ export function ItemDetailDrawer({
             </DrawerHeader>
 
             <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 pt-3">
-              {item.imageUrl ? (
-                <img
-                  src={item.imageUrl}
+              {item.imageUrl || item.imageFileId ? (
+                <ProductImage
+                  src={item.imageUrl ?? undefined}
+                  fileId={item.imageFileId}
                   alt={item.name}
                   className="h-40 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] object-cover"
                 />

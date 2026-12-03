@@ -483,14 +483,14 @@ export default function TransactionsPage() {
 
       <SectionCard title="Transaction log" flush>
         <div className="flex flex-col gap-3 px-5 pb-4">
-          <div className='flex flex-justify-between'>
-            <label className="flex h-10 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <label className="flex h-10 min-w-0 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15">
               <Search size={16} className="text-[var(--muted)]" />
               <input
                 value={filters.query}
                 onChange={(e) => updateFilter('query', e.target.value)}
                 placeholder="Search invoice, customer, or cashier…"
-                className="w-full bg-transparent outline-none placeholder:text-[var(--muted)]"
+                className="w-full min-w-0 bg-transparent outline-none placeholder:text-[var(--muted)]"
               />
             </label>
 
@@ -498,11 +498,11 @@ export default function TransactionsPage() {
               type="button"
               onClick={() => setFiltersOpen((open) => !open)}
               aria-expanded={filtersOpen}
-              className="flex w-full items-center justify-between py-2 text-sm font-medium"
+              className="flex h-10 w-full min-w-0 border border-[var(--border)] items-center justify-between rounded-xl px-3 text-sm font-medium transition-colors hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
             >
-              <span className="flex items-center gap-2">
+              <span className="flex min-w-0 items-center gap-2">
                 <Filter size={16} className="text-[var(--accent)]" />
-                Advanced filters
+                <span className="truncate">Advanced filters</span>
                 {activeFilterCount > 0 && (
                   <span className="rounded-full bg-[var(--accent-strong)] px-2 py-0.5 text-xs text-[var(--card)]">
                     {activeFilterCount}
@@ -514,7 +514,7 @@ export default function TransactionsPage() {
           </div>
 
           {filtersOpen && (
-            <div className="space-y-4 border-t border-[var(--border)] py-4">
+            <div className="space-y-4 border border-[var(--border)] rounded-lg bg-[var(--surface-muted)] p-4">
               {/* Date */}
               <div>
                 <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">

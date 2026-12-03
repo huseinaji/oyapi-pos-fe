@@ -24,7 +24,7 @@ export function SectionCard({
     <div
       data-slot="section-card"
       className={`border border-[var(--border)] bg-[var(--card)] shadow-sm ${
-        flush ? 'overflow-hidden rounded-[12px] p-0' : 'rounded-[24px] p-5'
+        flush ? 'overflow-hidden rounded-[10px] p-0' : 'rounded-[10px] p-5'
       }`}
     >
       <div

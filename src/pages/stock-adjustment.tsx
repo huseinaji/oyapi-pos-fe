@@ -144,7 +144,7 @@ export default function StockAdjustmentPage() {
             <p className="max-w-40 truncate font-semibold text-[var(--primary)]">
               {row.original.id}
             </p>
-            <p className="mt-1 text-xs text-[var()]">
+            <p className="mt-1 text-xs text-[var(--muted)]">
               {row.original.items.length}{' '}
               {row.original.items.length === 1 ? 'item' : 'items'}
             </p>
@@ -200,7 +200,7 @@ export default function StockAdjustmentPage() {
                 {firstItem?.items?.name ?? firstItem?.itemId ?? '—'}
               </p>
               {remainingItems > 0 && (
-                <p className="mt-1 text-xs text-[var()]">
+                <p className="mt-1 text-xs text-[var(--muted)]">
                   +{remainingItems} barang lainnya
                 </p>
               )}
@@ -411,7 +411,7 @@ export default function StockAdjustmentPage() {
               <Search
                 size={16}
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var()]"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
               />
               <input
                 type="search"
@@ -419,7 +419,7 @@ export default function StockAdjustmentPage() {
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Cari barang atau catatan"
                 aria-label="Cari stock adjustment"
-                className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--card)] py-2.5 pl-9 pr-3 text-sm text-[var(--primary)] outline-none placeholder:text-[var()] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
+                className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--card)] py-2.5 pl-9 pr-3 text-sm text-[var(--primary)] outline-none placeholder:text-[var(--card-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
               />
             </label>
             <AppSelect
@@ -568,7 +568,7 @@ export default function StockAdjustmentPage() {
                 );
               })}
             </div>
-            <p className="mt-2 text-xs text-[var()]">
+            <p className="mt-2 text-xs text-[var(--muted)]">
               {adjustmentType === 'receive'
                 ? 'Jumlah akan ditambahkan ke stok saat ini.'
                 : 'Jumlah akan dikurangi dari stok saat ini.'}
@@ -581,7 +581,7 @@ export default function StockAdjustmentPage() {
               className="mb-2 block text-sm font-medium text-[var(--primary)]"
             >
               Catatan{' '}
-              <span className="font-normal text-[var()]">(opsional)</span>
+              <span className="font-normal text-[var(--muted)]">(opsional)</span>
             </label>
             <textarea
               id="adjustment-remarks"
@@ -590,7 +590,7 @@ export default function StockAdjustmentPage() {
               rows={2}
               maxLength={500}
               placeholder="Contoh: hasil stock opname, barang rusak"
-              className="w-full resize-y rounded-[10px] border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm text-[var(--primary)] outline-none placeholder:text-[var()] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
+              className="w-full resize-y rounded-[10px] border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm text-[var(--primary)] outline-none placeholder:text-[var(--card-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
             />
           </div>
 
@@ -682,7 +682,7 @@ export default function StockAdjustmentPage() {
                         <p className="truncate text-sm font-medium text-[var(--primary)]">
                           {itemName}
                         </p>
-                        <p className="mt-0.5 text-xs text-[var()]">
+                        <p className="mt-0.5 text-xs text-[var(--muted)]">
                           Stok {product ? getStock(product) : '—'} {itemUom}
                           <span
                             className={
@@ -716,7 +716,7 @@ export default function StockAdjustmentPage() {
                         type="button"
                         onClick={() => removeDraftLine(line.itemId)}
                         aria-label={`Hapus ${itemName}`}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[var()] transition hover:bg-[var(--status-danger)]/10 hover:text-[var(--status-danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--muted)] transition hover:bg-[var(--status-danger)]/10 hover:text-[var(--status-danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                       >
                         <Trash2 size={16} aria-hidden="true" />
                       </button>

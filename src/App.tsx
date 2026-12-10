@@ -38,7 +38,7 @@ export const App: FC = () => {
       <RoutesIndex />
       {ReactQueryDevtools && (
         <Suspense>
-          <ReactQueryDevtools initialIsOpen={false} />
+          <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-left" />
         </Suspense>
       )}
     </QueryClientProvider>

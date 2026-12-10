@@ -192,20 +192,20 @@ export function TransactionDetailDrawer({
               {transaction.status === 'pending' && (
                 <div className="w-full [&>button]:w-full [&>button]:justify-center">
                   <AppButton
-                    variant="secondary"
+                    variant="primary"
                     onClick={() => onSetComplete(transaction)}
                     disabled={isCompleting}
                   >
                     <CheckCircle2 size={14} />
                     <span className="ml-2">
-                      {isCompleting ? 'Completing…' : 'Set complete'}
+                      {isCompleting ? 'Menyelesaikan…' : 'Selesai'}
                     </span>
                   </AppButton>
                 </div>
               )}
               <div className="w-full [&>button]:w-full [&>button]:justify-center">
                 <AppButton
-                  variant="primary"
+                  variant="secondary"
                   onClick={() => onPrintReceipt(transaction)}
                 >
                   <Printer size={14} />

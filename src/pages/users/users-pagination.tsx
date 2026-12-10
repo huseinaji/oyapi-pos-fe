@@ -1,5 +1,5 @@
 import type { Table as TanStackTable } from '@tanstack/react-table';
-import { TanStackTablePagination } from '@/components/ui/tanstack-table-pagination';
+import { TablePagination } from '@/components/ui/table-pagination';
 import type { StoreMember } from '@/lib/stores/store-types';
 
 type UsersPaginationProps = {
@@ -8,7 +8,7 @@ type UsersPaginationProps = {
 
 export function UsersPagination({ table }: UsersPaginationProps) {
   return (
-    <TanStackTablePagination
+    <TablePagination
       table={table}
       pageSizeOptions={[10, 25, 50]}
       itemLabel="member"

@@ -84,7 +84,6 @@ export default function UsersPage() {
   const disableMemberMutation = useDisableStoreMemberMutation(storeId);
   const editMemberMutation = useEditStoreMemberMutation(storeId);
   const members = membersQuery.data?.rows ?? [];
-  console.log(members);
 
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
@@ -150,7 +149,6 @@ export default function UsersPage() {
     queryFn: () => usersApi.searchByUsername(debouncedAssignUsername),
     enabled: assignOpen && debouncedAssignUsername.length >= 3,
   });
-  console.log(usernameSearchQuery);
   const isUsernameSearchReady =
     normalizedAssignUsername.length >= 3 &&
     debouncedAssignUsername === normalizedAssignUsername;

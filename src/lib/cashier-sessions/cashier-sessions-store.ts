@@ -30,18 +30,6 @@ type CashierSessionQueryOptions = {
   enabled?: boolean;
 };
 
-export function useCashierSessionsQuery(
-  storeId?: string,
-  options: CashierSessionQueryOptions = {},
-) {
-  return useQuery({
-    queryKey: cashierSessionQueryKeys.list(storeId),
-    queryFn: () => cashierSessionsApi.list(storeId!),
-    enabled: Boolean(storeId) && (options.enabled ?? true),
-    refetchOnWindowFocus: true,
-  });
-}
-
 export function useCashierCurrentSessionQuery(storeId?: string) {
   return useQuery({
     queryKey: cashierSessionQueryKeys.current(storeId),
@@ -62,7 +50,8 @@ export function useCashierSessionsPageQuery(
     queryKey: cashierSessionQueryKeys.page(storeId, page, limit, filters),
     queryFn: () => cashierSessionsApi.listPage(storeId!, page, limit, filters),
     enabled: Boolean(storeId) && (options.enabled ?? true),
-    refetchOnWindowFocus: true,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
   });
 }
 

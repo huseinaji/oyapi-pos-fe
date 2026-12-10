@@ -1,30 +1,48 @@
 import { AppShell } from '@/components/layout/app-shell';
-import ForgotPasswordPage from '@/pages/forgot-password';
-import Login from '@/pages/Login';
-import SignupPage from '@/pages/signup';
-import CreateStorePage from '@/pages/create-store';
-import PosPage from '@/pages/pos';
-import ProductsPage from '@/pages/items/items-page';
-import ProductDetailPage from '@/pages/product-detail';
-import SelectStorePage from '@/pages/select-store';
-import SettingsPage from '@/pages/setting';
-import TransactionDetailPage from '@/pages/transactions/transaction-detail';
-import TransactionPrintPage from '@/pages/transactions/transaction-print';
-import TransactionsPage from '@/pages/transactions/transactions-page';
-import UsersPage from '@/pages/users/users-page';
-import StockLedgerPage from '@/pages/stock-ledger/stock-ledger';
-import StockAdjustmentPage from '@/pages/stock-adjustment';
-import ItemCategoriesPage from '@/pages/item-categories';
-import CashierSessionsPage from '@/pages/cashier-sessions';
-import StorefrontPage from '@/pages/storefront';
 import {
   getAuthenticatedHomePath,
   useAuthStore,
   useMeQuery,
 } from '@/lib/auth/auth-store';
-import { useEffect, type FC } from 'react';
+import { lazy, Suspense, useEffect, type FC, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useSearchParams } from 'react-router';
-import Home from '../pages/dashboard';
+
+const ForgotPasswordPage = lazy(() => import('@/pages/forgot-password'));
+const Login = lazy(() => import('@/pages/Login'));
+const SignupPage = lazy(() => import('@/pages/signup'));
+const CreateStorePage = lazy(() => import('@/pages/create-store'));
+const PosPage = lazy(() => import('@/pages/pos'));
+const ProductsPage = lazy(() => import('@/pages/items/items-page'));
+const SelectStorePage = lazy(() => import('@/pages/select-store'));
+const SettingsPage = lazy(() => import('@/pages/setting'));
+
+const TransactionPrintPage = lazy(
+  () => import('@/pages/transactions/transaction-print'),
+);
+const TransactionsPage = lazy(
+  () => import('@/pages/transactions/transactions-page'),
+);
+const UsersPage = lazy(() => import('@/pages/users/users-page'));
+const StockLedgerPage = lazy(() => import('@/pages/stock-ledger/stock-ledger'));
+const StockAdjustmentPage = lazy(() => import('@/pages/stock-adjustment'));
+const ItemCategoriesPage = lazy(() => import('@/pages/item-categories'));
+const CashierSessionsPage = lazy(() => import('@/pages/cashier-sessions'));
+const StorefrontPage = lazy(() => import('@/pages/storefront'));
+const Home = lazy(() => import('@/pages/dashboard'));
+
+function PageBoundary({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div role="status" className="p-6 text-sm text-[var(--muted)]">
+          Loading page…
+        </div>
+      }
+    >
+      {children}
+    </Suspense>
+  );
+}
 
 // ── Guards ────────────────────────────────────────────────────────────────────
 
@@ -36,7 +54,7 @@ function RequireAuth({
   children,
   requireStore = false,
 }: {
-  children: React.ReactNode;
+  children: ReactNode;
   requireStore?: boolean;
 }) {
   const { data: currentUser, isLoading, isError } = useMeQuery();
@@ -62,7 +80,11 @@ function AuthenticatedHome() {
   const homePath = getAuthenticatedHomePath(currentUser);
   if (homePath !== '/') return <Navigate to={homePath} replace />;
 
-  return <Home />;
+  return (
+    <PageBoundary>
+      <Home />
+    </PageBoundary>
+  );
 }
 
 function AdminStorefrontRoute() {
@@ -73,14 +95,22 @@ function AdminStorefrontRoute() {
     return <Navigate to={getAuthenticatedHomePath(currentUser)} replace />;
   }
 
-  return <StorefrontPage />;
+  return (
+    <PageBoundary>
+      <StorefrontPage />
+    </PageBoundary>
+  );
 }
 
 function StorefrontRoute() {
   const [searchParams] = useSearchParams();
 
   if (searchParams.get('token')?.trim()) {
-    return <StorefrontPage />;
+    return (
+      <PageBoundary>
+        <StorefrontPage />
+      </PageBoundary>
+    );
   }
 
   return (
@@ -94,16 +124,39 @@ export const RoutesIndex: FC = () => {
   return (
     <Routes>
       {/* Public — no shell */}
-      <Route path="/login" element={<Login />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/auth/signup" element={<SignupPage />} />
+      <Route
+        path="/login"
+        element={
+          <PageBoundary>
+            <Login />
+          </PageBoundary>
+        }
+      />
+      <Route
+        path="/forgot-password"
+        element={
+          <PageBoundary>
+            <ForgotPasswordPage />
+          </PageBoundary>
+        }
+      />
+      <Route
+        path="/auth/signup"
+        element={
+          <PageBoundary>
+            <SignupPage />
+          </PageBoundary>
+        }
+      />
 
       {/* Authenticated but no store selected yet — no shell */}
       <Route
         path="/select-store"
         element={
           <RequireAuth>
-            <SelectStorePage />
+            <PageBoundary>
+              <SelectStorePage />
+            </PageBoundary>
           </RequireAuth>
         }
       />
@@ -111,7 +164,9 @@ export const RoutesIndex: FC = () => {
         path="/create-store"
         element={
           <RequireAuth>
-            <CreateStorePage />
+            <PageBoundary>
+              <CreateStorePage />
+            </PageBoundary>
           </RequireAuth>
         }
       />
@@ -125,33 +180,86 @@ export const RoutesIndex: FC = () => {
             <AppShell>
               <Routes>
                 <Route path="/" element={<AuthenticatedHome />} />
-                <Route path="/pos" element={<PosPage />} />
+                <Route
+                  path="/pos"
+                  element={
+                    <PageBoundary>
+                      <PosPage />
+                    </PageBoundary>
+                  }
+                />
                 <Route
                   path="/cashier-sessions"
-                  element={<CashierSessionsPage />}
+                  element={
+                    <PageBoundary>
+                      <CashierSessionsPage />
+                    </PageBoundary>
+                  }
                 />
-                <Route path="/products" element={<ProductsPage />} />
-                <Route path="/products/:id" element={<ProductDetailPage />} />
+                <Route
+                  path="/products"
+                  element={
+                    <PageBoundary>
+                      <ProductsPage />
+                    </PageBoundary>
+                  }
+                />
                 <Route
                   path="/item-categories"
-                  element={<ItemCategoriesPage />}
+                  element={
+                    <PageBoundary>
+                      <ItemCategoriesPage />
+                    </PageBoundary>
+                  }
                 />
-                <Route path="/stock-ledger" element={<StockLedgerPage />} />
+                <Route
+                  path="/stock-ledger"
+                  element={
+                    <PageBoundary>
+                      <StockLedgerPage />
+                    </PageBoundary>
+                  }
+                />
                 <Route
                   path="/stock-adjustment"
-                  element={<StockAdjustmentPage />}
+                  element={
+                    <PageBoundary>
+                      <StockAdjustmentPage />
+                    </PageBoundary>
+                  }
                 />
-                <Route path="/users" element={<UsersPage />} />
-                <Route path="/transactions" element={<TransactionsPage />} />
                 <Route
-                  path="/transactions/:id"
-                  element={<TransactionDetailPage />}
+                  path="/users"
+                  element={
+                    <PageBoundary>
+                      <UsersPage />
+                    </PageBoundary>
+                  }
+                />
+                <Route
+                  path="/transactions"
+                  element={
+                    <PageBoundary>
+                      <TransactionsPage />
+                    </PageBoundary>
+                  }
                 />
                 <Route
                   path="/transactions/print/:id"
-                  element={<TransactionPrintPage />}
+                  element={
+                    <PageBoundary>
+                      <TransactionPrintPage />
+                    </PageBoundary>
+                  }
                 />
-                <Route path="/setting" element={<SettingsPage />} />
+                <Route
+                  path="/setting"
+                  element={
+                    <PageBoundary>
+                      <SettingsPage />
+                    </PageBoundary>
+                  }
+                />
               </Routes>
             </AppShell>
           </RequireAuth>

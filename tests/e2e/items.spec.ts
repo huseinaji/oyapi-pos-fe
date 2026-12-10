@@ -108,11 +108,23 @@ test.describe('Items catalog', () => {
     const searchField = page
       .getByRole('textbox', { name: 'Search items' })
       .locator('xpath=..');
+    const searchHeight = await searchField.evaluate(
+      (element) => getComputedStyle(element).height,
+    );
+    await expect(typeFilter).toHaveCSS('height', searchHeight);
     const searchRadius = await searchField.evaluate(
       (element) => getComputedStyle(element).borderRadius,
     );
     await expect(typeFilter).toHaveCSS('border-radius', searchRadius);
     await typeFilter.click();
+    const selectContent = page.locator('[data-slot="select-content"]:visible');
+    const rootFontSize = await page
+      .locator('html')
+      .evaluate((element) => getComputedStyle(element).fontSize);
+    await expect(selectContent).toHaveCSS('border-radius', rootFontSize);
+    const allTypesOption = page.getByRole('option', { name: 'All Types' });
+    await expect(allTypesOption).toHaveAttribute('aria-selected', 'true');
+    await expect(allTypesOption).toHaveCSS('min-height', searchHeight);
     await expect(typeFilter).toHaveCSS(
       'background-color',
       'rgb(255, 255, 255)',
@@ -144,7 +156,6 @@ test.describe('Items catalog', () => {
       .locator('table:visible')
       .getByText('croffle icecream', { exact: true })
       .click();
-    await page.getByRole('button', { name: 'Edit item', exact: true }).click();
     await page.setViewportSize({ width: 443, height: 900 });
 
     const form = page.getByRole('dialog', { name: 'Edit item' });
@@ -155,7 +166,7 @@ test.describe('Items catalog', () => {
       form.getByRole('heading', { name: 'Type & classification' }),
     ).toBeVisible();
     await expect(
-      form.getByRole('heading', { name: 'Price & availability' }),
+      form.getByRole('heading', { name: 'Harga & ketersediaan' }),
     ).toBeVisible();
     await expect(
       form.getByRole('textbox', { name: 'Initial stock' }),
@@ -209,6 +220,29 @@ test.describe('Items catalog', () => {
     await description.fill('Fresh croffle served with ice cream.');
     await form.getByRole('checkbox', { name: 'Disable item' }).click();
     await form.getByRole('button', { name: 'Save changes' }).click();
+    const confirmation = page.getByRole('alertdialog');
+    await expect(confirmation).toBeVisible();
+    await expect(
+      confirmation.getByText(
+        'Your updates will be published directly to the item catalog and visible immediately.',
+      ),
+    ).toBeVisible();
+    const confirmationBounds = await confirmation.boundingBox();
+    if (!confirmationBounds) {
+      throw new Error('Save confirmation must be visible on mobile.');
+    }
+    expect(confirmationBounds.width).toBeGreaterThan(400);
+    expect(confirmationBounds.x).toBeGreaterThanOrEqual(0);
+    expect(confirmationBounds.x + confirmationBounds.width).toBeLessThanOrEqual(
+      443,
+    );
+    await confirmation.getByRole('button', { name: 'Cancel' }).click();
+    await expect(confirmation).toBeHidden();
+    await expect(form).toBeVisible();
+    expect(writes).toHaveLength(1);
+
+    await form.getByRole('button', { name: 'Save changes' }).click();
+    await confirmation.getByRole('button', { name: 'Save changes' }).click();
 
     await expect(form).toBeHidden();
     expect(writes).toHaveLength(2);
@@ -229,6 +263,57 @@ test.describe('Items catalog', () => {
     expect(writes[1].body).not.toHaveProperty('initialStock');
   });
 
+  test('deletes an item from the mobile edit form after confirmation', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 443, height: 900 });
+    const writes = await installApiMocks(page, { authenticated: true });
+    await page.goto('/products');
+    await expect(
+      page.getByRole('heading', { name: 'Items', exact: true }).last(),
+    ).toBeVisible();
+    await page
+      .locator('table:visible')
+      .getByText('croffle icecream', { exact: true })
+      .click();
+
+    const form = page.getByRole('dialog', { name: 'Edit item' });
+    const deleteButton = form.getByRole('button', { name: 'Delete item' });
+    await expect(deleteButton).toBeVisible();
+    await expect(deleteButton).toBeInViewport();
+    await expect(form.getByRole('button', { name: 'Cancel' })).toBeInViewport();
+    await expect(
+      form.getByRole('button', { name: 'Save changes' }),
+    ).toBeInViewport();
+    await deleteButton.click();
+
+    const confirmation = page.getByRole('dialog', { name: 'Delete product' });
+    await expect(confirmation).toBeVisible();
+    await expect(confirmation.getByText('croffle icecream')).toBeVisible();
+    await confirmation.getByRole('button', { name: 'Cancel' }).click();
+    await expect(confirmation).toBeHidden();
+    await expect(form).toBeVisible();
+    expect(writes).toHaveLength(0);
+
+    await deleteButton.click();
+    await confirmation
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
+    await expect(form).toBeHidden();
+    await expect(
+      page
+        .locator('table:visible')
+        .getByText('croffle icecream', { exact: true }),
+    ).toHaveCount(0);
+    expect(writes).toEqual([
+      {
+        method: 'DELETE',
+        path: '/api/v1/store/test-store/items/item-finished',
+        body: {},
+      },
+    ]);
+  });
+
   test('keeps initial stock visible and disabled for bundle items', async ({
     page,
   }) => {
@@ -237,7 +322,6 @@ test.describe('Items catalog', () => {
       .locator('table:visible')
       .getByText('adonan filling', { exact: true })
       .click();
-    await page.getByRole('button', { name: 'Edit item', exact: true }).click();
 
     const form = page.getByRole('dialog', { name: 'Edit item' });
     const initialStock = form.getByRole('textbox', { name: 'Initial stock' });
@@ -245,10 +329,7 @@ test.describe('Items catalog', () => {
     await expect(initialStock).toBeDisabled();
     await expect(initialStock).toHaveCSS('cursor', 'not-allowed');
     await expect(initialStock).toHaveCSS('transition-duration', '0s');
-    await expect(initialStock).toHaveValue('Not used for bundles');
-    await expect(
-      form.getByText('Initial stock is not used for bundle items.'),
-    ).toBeVisible();
+    await expect(initialStock).toHaveValue('Tidak dipakai untuk item bundle');
   });
 
   test('includes description in the create item request', async ({ page }) => {
@@ -261,13 +342,11 @@ test.describe('Items catalog', () => {
       .locator('label:has(input[type="radio"][value="finished_good"])')
       .click();
     const stockInfo = form.getByRole('button', {
-      name: 'Why finished goods need initial stock',
+      name: 'Informasi stok awal',
     });
-    await stockInfo.hover();
+    await stockInfo.click();
     await expect(
-      page.getByText(
-        'Finished goods require an initial stock value when created.',
-      ),
+      page.getByText('Hanya digunakan saat buat item baru'),
     ).toBeVisible();
     await form.getByRole('textbox', { name: 'Item name' }).fill('Test coffee');
     await form
@@ -282,6 +361,10 @@ test.describe('Items catalog', () => {
     ).toBeVisible();
     await initialStock.fill('0');
     await form.getByRole('button', { name: 'Create item' }).click();
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Create item' })
+      .click();
 
     await expect(form).toBeHidden();
     expect(writes).toHaveLength(1);
@@ -365,6 +448,10 @@ test.describe('Items catalog', () => {
 
     await form.locator('input[type="number"]').nth(1).fill('2000');
     await form.getByRole('button', { name: 'Create item' }).click();
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Create item' })
+      .click();
 
     await expect(form).toBeHidden();
     expect(writes[0]).toMatchObject({
@@ -429,8 +516,9 @@ test.describe('Items catalog', () => {
       .locator('table:visible')
       .getByText('croffle icecream', { exact: true })
       .click();
-
-    const detailImage = page.locator('img[alt="croffle icecream"]');
+    const form = page.getByRole('dialog', { name: 'Edit item' });
+    await expect(form).toBeVisible();
+    const detailImage = form.locator('img[alt="Item preview"]');
     await expect(detailImage).toBeVisible();
     await expect(detailImage).toHaveAttribute('src', imageUrl);
     await expect.poll(() => viewUrlRequests).toBe(1);
@@ -453,11 +541,78 @@ test.describe('Items catalog', () => {
     await expect(initialStock).toBeDisabled();
     await expect(initialStock).toHaveAttribute(
       'placeholder',
-      'Not used for bundles',
+      'Tidak dipakai untuk item bundle',
     );
     await expect(
-      form.getByText('Initial stock is not used for bundle items.'),
+      form.getByText('Stok awal tidak digunakan untuk item bundle.'),
     ).toBeVisible();
+  });
+
+  test('explains why bundle components cannot be added when none remain', async ({
+    page,
+  }) => {
+    await openItemsPage(page);
+    await page.getByRole('button', { name: 'Add item' }).first().click();
+
+    const form = page.getByRole('dialog', { name: 'New item' });
+    await form
+      .locator('label:has(input[type="radio"][value="item_bundle"])')
+      .click();
+
+    const componentsPanel = form.locator(
+      '[aria-labelledby="bundle-components-heading"]',
+    );
+    const addComponentButton = componentsPanel.getByRole('button', {
+      name: 'Add component',
+    });
+    await expect(addComponentButton).toBeEnabled();
+    await addComponentButton.click();
+
+    const componentRows = componentsPanel.locator(
+      '[data-slot="bundle-component-row"]',
+    );
+    await expect(componentRows).toHaveCount(1);
+    await componentRows.first().getByRole('button').first().click();
+    await page.getByRole('option', { name: 'adonan · Raw Material' }).click();
+
+    await expect(addComponentButton).toBeEnabled();
+    await addComponentButton.click();
+    await expect(componentRows).toHaveCount(1);
+    await expect(page.getByText('Component not added')).toBeVisible();
+    await expect(
+      page.getByText(
+        'All available raw material items are already in this bundle. Remove one to add another.',
+      ),
+    ).toBeVisible();
+  });
+
+  test('shows currency prefixes and right-aligns item prices', async ({
+    page,
+  }) => {
+    await openItemsPage(page);
+    await page.getByRole('button', { name: 'Add item' }).first().click();
+
+    const form = page.getByRole('dialog', { name: 'New item' });
+    const basePrice = form.getByRole('spinbutton', { name: 'Base price' });
+    const sellingPrice = form.getByRole('spinbutton', {
+      name: 'Selling price',
+    });
+
+    await expect(basePrice).toHaveValue('0');
+    await expect(sellingPrice).toHaveValue('0');
+
+    for (const priceInput of [basePrice, sellingPrice]) {
+      const wrapper = priceInput.locator('..');
+      await expect(wrapper.getByText('Rp', { exact: true })).toBeVisible();
+      expect(
+        await priceInput.evaluate((input) => getComputedStyle(input).textAlign),
+      ).toBe('right');
+      expect(
+        await wrapper
+          .locator('span')
+          .evaluate((prefix) => getComputedStyle(prefix).borderRightWidth),
+      ).toBe('1px');
+    }
   });
 
   test('renders item category names from the API response', async ({
@@ -586,7 +741,7 @@ test.describe('Items catalog', () => {
     ).toBe(true);
   });
 
-  test('opens the bundle detail drawer and shows its components', async ({
+  test('opens the bundle edit drawer and shows its components', async ({
     page,
   }) => {
     await openItemsPage(page);
@@ -595,13 +750,15 @@ test.describe('Items catalog', () => {
       .getByText('adonan filling', { exact: true })
       .click();
 
-    const drawer = page.getByRole('dialog');
-    await expect(drawer).toBeVisible();
+    const form = page.getByRole('dialog', { name: 'Edit item' });
+    await expect(form).toBeVisible();
     await expect(
-      drawer.getByRole('heading', { name: 'Bundle components' }),
+      form.getByRole('heading', { name: 'Bundle components' }),
     ).toBeVisible();
-    await expect(drawer.getByText('croffle icecream')).toBeVisible();
-    await expect(drawer.getByText('2 Pieces')).toBeVisible();
+    await expect(form.getByText('croffle icecream')).toBeVisible();
+    await expect(
+      form.getByRole('spinbutton', { name: 'Quantity for component 1' }),
+    ).toHaveValue('2');
   });
 
   test('prepopulates existing bundle components while limiting new options to raw materials', async ({
@@ -612,7 +769,6 @@ test.describe('Items catalog', () => {
       .locator('table:visible')
       .getByText('adonan filling', { exact: true })
       .click();
-    await page.getByRole('button', { name: 'Edit item', exact: true }).click();
 
     const form = page.getByRole('dialog', { name: 'Edit item' });
     await page.setViewportSize({ width: 422, height: 900 });
@@ -693,11 +849,19 @@ test.describe('Items catalog', () => {
       .locator('table:visible')
       .getByText('adonan filling', { exact: true })
       .click();
-    await page.getByRole('button', { name: 'Edit item', exact: true }).click();
 
     const form = page.getByRole('dialog', { name: 'Edit item' });
     await form.locator('input[name="name"]').fill('adonan filling updated');
     await form.getByRole('button', { name: 'Save changes' }).click();
+    const confirmation = page.getByRole('alertdialog');
+    await expect(confirmation).toBeVisible();
+    const confirmationBounds = await confirmation.boundingBox();
+    if (!confirmationBounds) {
+      throw new Error('Save confirmation must be visible on desktop.');
+    }
+    expect(confirmationBounds.width).toBeGreaterThan(500);
+    expect(confirmationBounds.width).toBeLessThanOrEqual(560);
+    await confirmation.getByRole('button', { name: 'Save changes' }).click();
 
     await expect(form).toBeHidden();
     expect(writes).toHaveLength(1);
@@ -724,11 +888,14 @@ test.describe('Items catalog', () => {
       .locator('table:visible')
       .getByText('adonan filling', { exact: true })
       .click();
-    await page.getByRole('button', { name: 'Edit item', exact: true }).click();
 
     const form = page.getByRole('dialog', { name: 'Edit item' });
     await form.locator('input[name="name"]').fill('adonan filling updated');
     await form.getByRole('button', { name: 'Save changes' }).click();
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Save changes' })
+      .click();
 
     await expect(form.getByText('Save rejected by test mock')).toBeVisible();
     await expect(form).toBeVisible();
@@ -745,7 +912,7 @@ test.describe('Items catalog', () => {
     ).toBeHidden();
   });
 
-  test('opens the bundle drawer from a row without navigating away', async ({
+  test('opens the bundle edit drawer from a row without navigating away', async ({
     page,
   }) => {
     await openItemsPage(page);

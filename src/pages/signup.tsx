@@ -30,7 +30,6 @@ function getPasswordStrength(pw: string): number {
 }
 
 const strengthColor = ['', '#c82014', '#cba258', 'var(--status-success)'];
-const strengthLabel = ['', 'Lemah', 'Sedang', 'Kuat'];
 
 export default function SignupPage() {
   const navigate = useNavigate();

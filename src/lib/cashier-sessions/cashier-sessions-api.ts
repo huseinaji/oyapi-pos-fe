@@ -1,5 +1,5 @@
 import { Api, ApiError } from '../api';
-import { fetchAllPages, type PaginatedResponse } from '@/lib/api/pagination';
+import type { PaginatedResponse } from '@/lib/api/pagination';
 import type {
   CashierOperator,
   CashierSession,
@@ -163,14 +163,6 @@ export const cashierSessionsApi = {
       count: response.data.count,
       rows: response.data.rows.map(mapSession),
     };
-  },
-  list: async (storeId: string, filters: PosSessionFilters = {}) => {
-    const response = await fetchAllPages((page, limit) =>
-      Api.get<PaginatedResponse<PosSessionResponse>>(sessionsPath(storeId), {
-        params: { ...filters, page, limit },
-      }).then((result) => result.data),
-    );
-    return response.rows.map(mapSession);
   },
   open: (
     storeId: string,

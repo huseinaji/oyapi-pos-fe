@@ -44,7 +44,7 @@ export function StockLedgerEntryDrawer({
   onOpenChange,
 }: StockLedgerEntryDrawerProps) {
   const isMobile = useIsMobile();
-  const isIncrease = entry ? entry.qty >= 0 : false;
+  const isIncrease = entry?.ledgerDirection === 'in';
 
   return (
     <Drawer
@@ -92,8 +92,8 @@ export function StockLedgerEntryDrawer({
                     <div
                       className={`mt-1 text-2xl font-semibold tabular-nums ${isIncrease ? 'text-[var(--status-success)]' : 'text-[var(--status-danger)]'}`}
                     >
-                      {isIncrease ? '+' : ''}
-                      {entry.qty}
+                      {isIncrease ? '+' : '-'}
+                      {Math.abs(entry.qty)}
                     </div>
                   </div>
                   <div

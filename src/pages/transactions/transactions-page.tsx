@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Search,
-  Eye,
   Trash2,
   CreditCard,
   QrCode,
@@ -299,11 +298,6 @@ export default function TransactionsPage() {
             <RowActions
               label={`Actions for ${row.original.invoice}`}
               actions={[
-                {
-                  label: 'View',
-                  icon: Eye,
-                  href: `/transactions/${row.original.id}`,
-                },
                 ...(row.original.status === 'pending'
                   ? [
                       {
@@ -509,7 +503,11 @@ export default function TransactionsPage() {
                   </span>
                 )}
               </span>
-              {filtersOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              {filtersOpen ? (
+                <ChevronUp size={16} />
+              ) : (
+                <ChevronDown size={16} />
+              )}
             </button>
           </div>
 
@@ -627,9 +625,11 @@ export default function TransactionsPage() {
               Try another page, search, or filter.
             </p>
             {activeFilterCount > 0 && (
-              <button onClick={clearFilters} className="mt-4">
-                <AppButton variant="secondary">Clear filters</AppButton>
-              </button>
+              <div className="mt-4">
+                <AppButton variant="secondary" onClick={clearFilters}>
+                  Clear filters
+                </AppButton>
+              </div>
             )}
           </div>
         )}
@@ -691,35 +691,6 @@ export default function TransactionsPage() {
           navigate(`/transactions/print/${transaction.id}`);
         }}
       />
-    </div>
-  );
-}
-
-function SummaryTile({
-  label,
-  value,
-  accent,
-  warning,
-}: {
-  label: string;
-  value: string;
-  accent?: boolean;
-  warning?: boolean;
-}) {
-  return (
-    <div className="rounded-[12px] border border-[var(--border)] bg-[var(--card)] p-4 shadow-[0_0_0.5px_rgba(0,0,0,0.14),0_1px_1px_rgba(0,0,0,0.24)]">
-      <p className="text-sm text-[var(--muted)]">{label}</p>
-      <p
-        className={`mt-1 text-xl font-semibold ${
-          accent
-            ? 'text-[var(--heading)]'
-            : warning
-              ? 'text-[var(--status-pending)]'
-              : ''
-        }`}
-      >
-        {value}
-      </p>
     </div>
   );
 }

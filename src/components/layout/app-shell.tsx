@@ -23,7 +23,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const currentUser = useAuthStore((state) => state.currentUser);
-  const theme = useUIStore((state) => state.theme);
   const initializeTheme = useUIStore((state) => state.initializeTheme);
 
   // Route guard — admin-only pages require the active store's admin role.
@@ -55,12 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     >
       <Sidebar currentUser={currentUser} />
       <SidebarInset className="min-h-svh min-w-0">
-        {/* <Header currentUser={currentUser} /> */}
-        <Header
-          currentUser={currentUser}
-          isDark={theme === 'dark'}
-          theme={theme}
-        />
+        <Header currentUser={currentUser} />
         <main className="min-h-0 min-w-0 flex-1 p-4 sm:p-6">{children}</main>
       </SidebarInset>
     </SidebarProvider>

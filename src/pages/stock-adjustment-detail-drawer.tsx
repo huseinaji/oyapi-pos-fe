@@ -9,11 +9,9 @@ import {
   Drawer,
   DrawerContent,
   DrawerDescription,
-  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
-import { AppButton } from '@/components/ui/app-button';
 import { useIsMobile } from '@/hooks/use-mobile';
 import type { StockAdjustment } from '@/lib/stock-adjustment/stock-adjustment-types';
 
@@ -187,17 +185,6 @@ export function StockAdjustmentDetailDrawer({
                 />
               </dl>
             </div>
-
-            <DrawerFooter className="border-t border-[var(--border)]/70 px-5 py-4">
-              <div className="w-full [&>button]:w-full [&>button]:justify-center">
-                <AppButton
-                  variant="secondary"
-                  onClick={() => onOpenChange(false)}
-                >
-                  Tutup
-                </AppButton>
-              </div>
-            </DrawerFooter>
           </>
         )}
       </DrawerContent>

@@ -1,11 +1,14 @@
+import type { ComponentProps } from 'react';
+
 function cn(...classes: (string | undefined | false | null)[]) {
   return classes.filter(Boolean).join(' ');
 }
 
 /** Single shimmer block. Width/height controlled by className. */
-export function Skeleton({ className }: { className?: string }) {
+export function Skeleton({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
+      {...props}
       className={cn(
         'animate-pulse rounded-[8px] bg-[var(--border)]',
         className,

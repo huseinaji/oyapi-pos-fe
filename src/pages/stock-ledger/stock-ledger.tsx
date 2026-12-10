@@ -44,7 +44,7 @@ export default function StockLedgerPage() {
           <p className="truncate font-medium text-[var(--primary)]">
             {row.original.item.name}
           </p>
-          <p className="truncate text-xs text-[var()]">{row.original.id}</p>
+          <p className="truncate text-xs text-[var(--muted)]">{row.original.id}</p>
         </div>
       ),
     },
@@ -110,7 +110,7 @@ export default function StockLedgerPage() {
           <p className="truncate text-sm font-semibold text-[var(--primary)]">
             {row.original.item.name}
           </p>
-          <p className="truncate text-xs text-[var()]">
+          <p className="truncate text-xs text-[var(--muted)]">
             {row.original.ledgerDirection} · {row.original.reference}
           </p>
         </div>

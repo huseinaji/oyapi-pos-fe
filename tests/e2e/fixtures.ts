@@ -208,6 +208,7 @@ export async function installApiMocks(
           },
         ];
   const categories = [...TEST_CATEGORIES];
+  const deletedItemIds = new Set<string>();
 
   let updatedInvoiceCustomer: string | undefined;
   let updatedInvoicePaymentMethod: 'cash' | 'qris' | undefined;
@@ -566,6 +567,7 @@ export async function installApiMocks(
       if (!type) itemRequestCount += 1;
       const matchingItems = TEST_ITEMS.filter(
         (item) =>
+          !deletedItemIds.has(item.id) &&
           (!name || item.name.toLowerCase().includes(name)) &&
           (!categoryId || item.categoryId === categoryId) &&
           (!type || item.type === type),
@@ -589,6 +591,20 @@ export async function installApiMocks(
       return;
     }
 
+    const itemId = path.match(/^\/api\/v1\/store\/[^/]+\/items\/([^/]+)$/)?.[1];
+    if (itemId && method === 'DELETE') {
+      const itemExists =
+        TEST_ITEMS.some((item) => item.id === itemId) &&
+        !deletedItemIds.has(itemId);
+      writes.push({ method, path, body: {} });
+      if (itemExists) deletedItemIds.add(itemId);
+      await fulfill(
+        itemExists ? 200 : 404,
+        itemExists ? {} : { statusCode: 404, message: 'Item not found' },
+      );
+      return;
+    }
+
     if (path.endsWith(`/items/${BUNDLE_ITEM_ID}`) && method === 'PATCH') {
       const body = request.postDataJSON() as Record<string, unknown>;
       writes.push({ method, path, body });
@@ -602,7 +618,6 @@ export async function installApiMocks(
       return;
     }
 
-    const itemId = path.match(/^\/api\/v1\/store\/[^/]+\/items\/([^/]+)$/)?.[1];
     if (itemId && method === 'PATCH') {
       const body = request.postDataJSON() as Record<string, unknown>;
       writes.push({ method, path, body });

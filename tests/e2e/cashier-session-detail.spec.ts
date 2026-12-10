@@ -299,9 +299,7 @@ test.describe('Cashier session detail drawer', () => {
 
     await search.fill('no-matching-session');
     await expect(
-      sessionDocuments.getByText(
-        'Tidak ada sesi yang sesuai dengan pencarian atau filter.',
-      ),
+      sessionDocuments.getByText('Tidak ada sesi yang cocok di halaman ini.'),
     ).toBeVisible();
     await search.fill('');
 
@@ -310,9 +308,7 @@ test.describe('Cashier session detail drawer', () => {
       sessionDocuments.getByRole('radio', { name: 'Ditutup' }),
     ).toBeChecked();
     await expect(
-      sessionDocuments.getByText(
-        'Tidak ada sesi yang sesuai dengan pencarian atau filter.',
-      ),
+      sessionDocuments.getByText('Tidak ada sesi dengan status ini.'),
     ).toBeVisible();
 
     await sessionDocuments.getByText('Aktif', { exact: true }).click();
@@ -396,54 +392,47 @@ test.describe('Cashier session detail drawer', () => {
     await openSessionDetails(page);
     await page.getByRole('button', { name: 'Tutup Kasir' }).click();
 
-    await expect(
-      page.getByRole('heading', { name: 'Count closing stock and cash' }),
-    ).toBeVisible();
+    const closingDialog = page.getByRole('dialog', { name: 'Close cashier' });
+    await expect(closingDialog).toBeVisible();
     await expect(page.locator('[data-slot="drawer-popup"]')).toHaveCount(0);
-    await expect(page.getByLabel('Real stock count for adonan')).toBeVisible();
-
-    await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(
-      page.getByRole('heading', { name: 'Count closing stock and cash' }),
-    ).toHaveCount(0);
+      closingDialog.getByLabel('Counted stock for adonan'),
+    ).toBeVisible();
+
+    await closingDialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(closingDialog).toHaveCount(0);
     await expect(page.locator('[data-slot="drawer-popup"]')).toHaveCount(0);
   });
 
-  test('records mock stock and cash counts before closing the session', async ({
+  test('submits stock and cash counts when closing the session', async ({
     page,
   }) => {
     await openSessionDetails(page);
     await page.getByRole('button', { name: 'Tutup Kasir' }).click();
 
-    await expect(
-      page.getByRole('heading', { name: 'Count closing stock and cash' }),
-    ).toBeVisible();
+    const closingDialog = page.getByRole('dialog', { name: 'Close cashier' });
+    await expect(closingDialog).toBeVisible();
     await expect(page.locator('[data-slot="drawer-popup"]')).toHaveCount(0);
-    await expect(
-      page.getByLabel('Real cash counted for the session'),
-    ).toBeVisible();
-    await page.getByLabel('Real stock count for adonan').first().fill('15');
-    await page.getByLabel('Real cash counted for the session').fill('12000');
-    await page.getByRole('button', { name: 'Review counts' }).click();
-    await expect(
-      page.getByRole('heading', { name: 'Review and confirm close' }),
-    ).toBeVisible();
-    await expect(page.getByText('12.000')).toBeVisible();
-    await expect(page.getByText('Cashier closed')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Confirm close session' }).click();
-
-    await expect(
-      page.getByText(/Physical counts are stored as mock data/),
-    ).toBeVisible();
-    await page.getByRole('row').filter({ hasText: 'administrator' }).click();
-    await expect(
-      page.getByText('15 pcs', { exact: true }).first(),
-    ).toBeVisible();
-    await expect(
-      page.getByText('-2 pcs short', { exact: true }).first(),
-    ).toBeVisible();
-    await expect(page.getByText(/12\.000/)).toBeVisible();
-    await expect(page.getByText('Mock value').first()).toBeVisible();
+    await closingDialog.getByLabel('Counted stock for adonan').fill('15');
+    await closingDialog.getByLabel('Counted cash in drawer').fill('12000');
+    await closingDialog.getByRole('button', { name: 'Review counts' }).click();
+    const reviewDialog = page.getByRole('dialog', {
+      name: 'Review before closing',
+    });
+    await expect(reviewDialog).toBeVisible();
+    await expect(reviewDialog.getByText('12.000')).toBeVisible();
+    const closeRequestPromise = page.waitForRequest(
+      (request) =>
+        request.method() === 'DELETE' &&
+        request.url().includes(`/api/v1/store/${STORE_ID}/pos-session`),
+    );
+    await reviewDialog.getByRole('button', { name: 'Close cashier' }).click();
+    const closeRequest = await closeRequestPromise;
+    expect(closeRequest.postDataJSON()).toEqual({
+      actualCash: 12000,
+      items: [{ itemId: TEST_ITEMS[0].id, actualQty: 15 }],
+    });
+    await expect(page.getByText('Cashier closed')).toBeVisible();
   });
 
   test('requires a physical count and cash amount before closing', async ({
@@ -451,25 +440,26 @@ test.describe('Cashier session detail drawer', () => {
   }) => {
     await openSessionDetails(page);
     await page.getByRole('button', { name: 'Tutup Kasir' }).click();
-    await page.getByRole('button', { name: 'Review counts' }).click();
-    await expect(
-      page.getByText('Enter a valid real stock count for adonan.'),
-    ).toBeVisible();
+    const closingDialog = page.getByRole('dialog', { name: 'Close cashier' });
+    const reviewButton = closingDialog.getByRole('button', {
+      name: 'Review counts',
+    });
+    await expect(reviewButton).toBeDisabled();
 
-    await page.getByLabel('Real stock count for adonan').first().fill('15');
-    await page.getByRole('button', { name: 'Review counts' }).click();
+    await closingDialog.getByLabel('Counted stock for adonan').fill('15');
+    await expect(reviewButton).toBeDisabled();
+    await closingDialog.getByLabel('Counted cash in drawer').fill('12000');
+    await expect(reviewButton).toBeEnabled();
+    await reviewButton.click();
     await expect(
-      page.getByText('Enter the actual cash counted before closing.'),
+      page.getByRole('dialog', { name: 'Review before closing' }),
     ).toBeVisible();
-
-    await page.getByLabel('Real cash counted for the session').fill('12000');
-    await page.getByRole('button', { name: 'Review counts' }).click();
-    await page.getByRole('button', { name: 'Edit counts' }).click();
+    await page.getByRole('button', { name: 'Back to count' }).click();
     await expect(
-      page.getByLabel('Real stock count for adonan').first(),
+      closingDialog.getByLabel('Counted stock for adonan'),
     ).toHaveValue('15');
     await expect(
-      page.getByLabel('Real cash counted for the session'),
+      closingDialog.getByLabel('Counted cash in drawer'),
     ).toHaveValue('12000');
   });
 
@@ -504,15 +494,12 @@ test.describe('Cashier session detail drawer', () => {
     await expect(itemRow.getByRole('cell').nth(2)).toHaveText('3 pcs');
     await expect(itemRow.getByRole('cell').nth(3)).toHaveText('17 pcs');
     await itemTable.scrollIntoViewIfNeeded();
-    await expect(
-      page.getByLabel('Real cash counted for the session'),
-    ).toHaveCount(0);
+    await expect(page.getByLabel('Counted cash in drawer')).toHaveCount(0);
     await page.getByRole('button', { name: 'Close session' }).click();
+    const closingDialog = page.getByRole('dialog', { name: 'Close cashier' });
+    await expect(closingDialog).toBeVisible();
     await expect(
-      page.getByRole('heading', { name: 'Count closing stock and cash' }),
-    ).toBeVisible();
-    await expect(
-      page.getByLabel('Real cash counted for the session'),
+      closingDialog.getByLabel('Counted cash in drawer'),
     ).toBeVisible();
   });
 
@@ -573,19 +560,19 @@ test.describe('Cashier session detail drawer', () => {
 
     await page.getByRole('button', { name: 'Close session' }).click();
     const countDialog = page.getByRole('dialog', {
-      name: 'Count closing stock and cash',
+      name: 'Close cashier',
     });
     await expect(
       countDialog.getByText('0 of 7 items counted', { exact: true }),
     ).toBeVisible();
     await expect(
-      countDialog.getByLabel('Real stock count for adonan'),
+      countDialog.getByLabel('Counted stock for adonan'),
     ).toBeVisible();
     await expect(
-      countDialog.getByLabel('Real stock count for session item 5'),
+      countDialog.getByLabel('Counted stock for session item 5'),
     ).toBeVisible();
     await expect(
-      countDialog.getByLabel('Real stock count for session item 6'),
+      countDialog.getByLabel('Counted stock for session item 6'),
     ).toHaveCount(0);
 
     await countDialog
@@ -597,25 +584,19 @@ test.describe('Cashier session detail drawer', () => {
     await countDialog
       .getByLabel('Search items to count')
       .fill('session item 7');
-    await countDialog
-      .getByLabel('Real stock count for session item 7')
-      .fill('27');
+    await countDialog.getByLabel('Counted stock for session item 7').fill('27');
     await expect(
       countDialog.getByText('1 of 7 items counted', { exact: true }),
     ).toBeVisible();
     await countDialog.getByLabel('Search items to count').fill('');
     await countDialog.getByRole('button', { name: 'Go to next page' }).click();
-    await countDialog
-      .getByLabel('Real stock count for session item 6')
-      .fill('26');
-    await countDialog.getByRole('button', { name: 'Review counts' }).click();
-
+    await countDialog.getByLabel('Counted stock for session item 6').fill('26');
     await expect(
-      countDialog.getByText('Enter a valid real stock count for adonan.'),
-    ).toBeVisible();
+      countDialog.getByRole('button', { name: 'Review counts' }),
+    ).toBeDisabled();
     await expect(
       countDialog
-        .getByText('1–5 of 7 matching items')
+        .getByText('6–7 of 7 matching items')
         .filter({ visible: true }),
     ).toBeVisible();
   });
@@ -641,14 +622,14 @@ test.describe('Cashier session detail drawer', () => {
 
     await page.getByRole('button', { name: 'Close session' }).click();
     const countDialog = page.getByRole('dialog', {
-      name: 'Count closing stock and cash',
+      name: 'Close cashier',
     });
     await expect(
-      countDialog.getByLabel('Real stock count for session item 6'),
+      countDialog.getByLabel('Counted stock for session item 6'),
     ).toHaveCount(0);
     await countDialog.getByRole('button', { name: 'Go to next page' }).click();
     await expect(
-      countDialog.getByLabel('Real stock count for session item 6'),
+      countDialog.getByLabel('Counted stock for session item 6'),
     ).toBeVisible();
   });
 });

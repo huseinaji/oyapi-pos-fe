@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CalendarRange,
   ChartNoAxesCombined,
+  ChevronLeft,
+  ChevronRight,
   CheckCircle2,
   Clock,
   DollarSign,
@@ -42,7 +44,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { SectionCard } from '@/components/ui/section-card';
 import { AppSelect } from '@/components/ui/app-select';
 import { useMeQuery } from '@/lib/auth/auth-store';
-import { useCashierSessionsQuery } from '@/lib/cashier-sessions/cashier-sessions-store';
+import { useCashierSessionsPageQuery } from '@/lib/cashier-sessions/cashier-sessions-store';
 import type { CashierSession } from '@/lib/cashier-sessions/cashier-sessions-types';
 import { useDashboardSummaryQuery } from '@/lib/dashboard/dashboard-store';
 
@@ -88,6 +90,7 @@ const itemSalesColors = [
 
 type StockTypeFilter = 'all' | 'raw_material' | 'finished_good';
 type TrackedStockType = Exclude<StockTypeFilter, 'all'>;
+const SESSION_REPORT_PAGE_SIZE = 20;
 
 function isTrackedStockType(
   type: string | undefined,
@@ -117,6 +120,7 @@ function getSessionForDate(
   sessions: CashierSession[],
   date: string,
   today: string,
+  allowFallback: boolean,
 ): { session: CashierSession | null; isFallback: boolean } {
   const ordered = [...sessions].sort(
     (a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt),
@@ -128,7 +132,7 @@ function getSessionForDate(
 
   if (activeSession) return { session: activeSession, isFallback: false };
   if (onDate[0]) return { session: onDate[0], isFallback: false };
-  if (date === today && ordered[0]) {
+  if (allowFallback && date === today && ordered[0]) {
     return { session: ordered[0], isFallback: true };
   }
 
@@ -146,8 +150,11 @@ export default function Home() {
   const realtimeTransactions = realtimeTransactionsQuery.data ?? [];
 
   const { data: currentUser } = useMeQuery();
-  const cashierSessionsQuery = useCashierSessionsQuery(
+  const [sessionReportPageIndex, setSessionReportPageIndex] = useState(0);
+  const cashierSessionsQuery = useCashierSessionsPageQuery(
     currentUser?.store?.storeId,
+    sessionReportPageIndex + 1,
+    SESSION_REPORT_PAGE_SIZE,
   );
   const productsQuery = useProductsQuery();
   const rawProducts = productsQuery.data?.rows ?? [];
@@ -187,12 +194,32 @@ export default function Home() {
   const selectedSession = useMemo(
     () =>
       getSessionForDate(
-        cashierSessionsQuery.data ?? [],
+        cashierSessionsQuery.data?.rows ?? [],
         sessionReportDate,
         todayLocalDate,
+        sessionReportPageIndex === 0,
       ),
-    [cashierSessionsQuery.data, sessionReportDate, todayLocalDate],
+    [
+      cashierSessionsQuery.data?.rows,
+      sessionReportDate,
+      sessionReportPageIndex,
+      todayLocalDate,
+    ],
   );
+  const sessionReportPageCount = Math.ceil(
+    (cashierSessionsQuery.data?.count ?? 0) / SESSION_REPORT_PAGE_SIZE,
+  );
+  useEffect(() => {
+    if (!cashierSessionsQuery.data || sessionReportPageIndex === 0) return;
+    const lastPageIndex = Math.max(0, sessionReportPageCount - 1);
+    if (sessionReportPageIndex > lastPageIndex) {
+      setSessionReportPageIndex(lastPageIndex);
+    }
+  }, [
+    cashierSessionsQuery.data,
+    sessionReportPageCount,
+    sessionReportPageIndex,
+  ]);
   const sessionStockItems = useMemo(() => {
     const session = selectedSession.session;
     if (!session) return [];
@@ -441,21 +468,6 @@ export default function Home() {
     customFrom,
     customTo,
   ]);
-
-  // ---------------------------------------------------------------------------
-  // Recent transactions
-  // ---------------------------------------------------------------------------
-
-  const recentTransactions = useMemo(
-    () =>
-      [...filteredAll]
-        .sort(
-          (a, b) =>
-            new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime(),
-        )
-        .slice(0, 5),
-    [filteredAll],
-  );
 
   // ---------------------------------------------------------------------------
   // Render
@@ -1136,24 +1148,67 @@ export default function Home() {
               session.
             </CardDescription>
           </div>
-          <div className="w-full sm:w-auto sm:min-w-48">
-            <label
-              htmlFor="session-stock-date"
-              className="mb-1.5 block text-xs font-medium text-[var(--muted)]"
-            >
-              Session date
-            </label>
-            <input
-              id="session-stock-date"
-              type="date"
-              value={sessionReportDate}
-              max={todayLocalDate}
-              onChange={(event) => {
-                setSessionReportDate(event.target.value);
-                setSessionItemId('');
-              }}
-              className="min-h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-sm text-[var(--primary)] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-            />
+          <div className="flex flex-col gap-2 sm:items-end">
+            <div className="w-full sm:w-auto sm:min-w-48">
+              <label
+                htmlFor="session-stock-date"
+                className="mb-1.5 block text-xs font-medium text-[var(--muted)]"
+              >
+                Session date
+              </label>
+              <input
+                id="session-stock-date"
+                type="date"
+                value={sessionReportDate}
+                max={todayLocalDate}
+                onChange={(event) => {
+                  setSessionReportDate(event.target.value);
+                  setSessionItemId('');
+                }}
+                className="min-h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-sm text-[var(--primary)] outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              />
+            </div>
+            {sessionReportPageCount > 1 && (
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label="Previous session page"
+                  disabled={
+                    cashierSessionsQuery.isLoading ||
+                    sessionReportPageIndex === 0
+                  }
+                  onClick={() =>
+                    setSessionReportPageIndex((page) => Math.max(0, page - 1))
+                  }
+                >
+                  <ChevronLeft aria-hidden="true" />
+                  Previous
+                </Button>
+                <span className="text-xs tabular-nums text-[var(--muted)]">
+                  Page {sessionReportPageIndex + 1} of {sessionReportPageCount}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label="Next session page"
+                  disabled={
+                    cashierSessionsQuery.isLoading ||
+                    sessionReportPageIndex >= sessionReportPageCount - 1
+                  }
+                  onClick={() =>
+                    setSessionReportPageIndex((page) =>
+                      Math.min(sessionReportPageCount - 1, page + 1),
+                    )
+                  }
+                >
+                  Next
+                  <ChevronRight aria-hidden="true" />
+                </Button>
+              </div>
+            )}
           </div>
         </CardHeader>
         <CardContent className="space-y-5 pt-5">
@@ -1198,10 +1253,11 @@ export default function Home() {
                 aria-hidden="true"
               />
               <p className="text-sm font-medium">
-                No cashier session on this date.
+                No cashier session on this date in the loaded page.
               </p>
               <p className="text-xs text-[var(--muted)]">
-                Choose another date to view its opening and sold quantities.
+                Browse session pages to find an older or newer session, or
+                choose another date.
               </p>
             </div>
           ) : (

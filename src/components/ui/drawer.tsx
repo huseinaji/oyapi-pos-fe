@@ -94,6 +94,10 @@ function DrawerSwipeHandle({
   );
 }
 
+function DrawerSwipeArea({ ...props }: DrawerPrimitive.SwipeArea.Props) {
+  return <DrawerPrimitive.SwipeArea data-slot="drawer-swipe-area" {...props} />;
+}
+
 function DrawerContent({
   className,
   children,
@@ -212,6 +216,7 @@ export {
   DrawerPortal,
   DrawerOverlay,
   DrawerSwipeHandle,
+  DrawerSwipeArea,
   DrawerTrigger,
   DrawerClose,
   DrawerContent,

@@ -4,7 +4,6 @@ import {
   Eye,
   LogIn,
   LogOut,
-  Package,
   Plus,
   Search,
   Trash2,
@@ -18,19 +17,10 @@ import { AppSelect } from '@/components/ui/app-select';
 import { PageHeader } from '@/components/ui/page-header';
 import { SectionCard } from '@/components/ui/section-card';
 import { Separator } from '@/components/ui/separator';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { useMeQuery } from '@/lib/auth/auth-store';
 import { useProductsQuery } from '@/lib/product/product-store';
 import {
   useCashierCurrentSessionQuery,
-  useCashierSessionsQuery,
   useCashierSessionsPageQuery,
   useCloseCashierSessionMutation,
   useOpenCashierSessionMutation,
@@ -106,48 +96,44 @@ export default function CashierSessionsPage() {
   });
   const normalizedSessionSearch = sessionSearch.trim().toLowerCase();
   const isSearchingSessions = Boolean(normalizedSessionSearch);
-  const sessionStatusQuery =
-    sessionStatusFilter === 'all' ? {} : { status: sessionStatusFilter };
   const productsQuery = useProductsQuery();
+  const sessionFilters =
+    sessionStatusFilter === 'all' ? {} : { status: sessionStatusFilter };
   const sessionsQuery = useCashierSessionsPageQuery(
     storeId,
     sessionPagination.pageIndex + 1,
     sessionPagination.pageSize,
-    sessionStatusQuery,
+    sessionFilters,
     { enabled: isStoreAdmin },
   );
-  const allSessionsQuery = useCashierSessionsQuery(storeId, {
-    enabled: isStoreAdmin,
-  });
+  const latestClosedSessionQuery = useCashierSessionsPageQuery(
+    storeId,
+    1,
+    1,
+    { status: 'closed' },
+    { enabled: isStoreAdmin },
+  );
   const activeSessionQuery = useCashierCurrentSessionQuery(storeId);
   const openMutation = useOpenCashierSessionMutation(storeId);
   const closeMutation = useCloseCashierSessionMutation(storeId);
-  const lastClosedSession = useMemo(
-    () =>
-      (allSessionsQuery.data ?? []).reduce<CashierSession | null>(
-        (latest, session) => {
-          if (session.status !== 'CLOSED') return latest;
-          if (
-            !latest ||
-            Date.parse(session.closedAt ?? session.openedAt) >
-              Date.parse(latest.closedAt ?? latest.openedAt)
-          ) {
-            return session;
-          }
-          return latest;
-        },
-        null,
-      ),
-    [allSessionsQuery.data],
-  );
+  const lastClosedSession =
+    latestClosedSessionQuery.data?.rows.reduce<CashierSession | null>(
+      (latest, session) => {
+        if (
+          !latest ||
+          Date.parse(session.closedAt ?? session.openedAt) >
+            Date.parse(latest.closedAt ?? latest.openedAt)
+        ) {
+          return session;
+        }
+        return latest;
+      },
+      null,
+    ) ?? null;
   const matchingSessions = useMemo(() => {
-    if (!normalizedSessionSearch) return [];
+    return (sessionsQuery.data?.rows ?? []).filter((session) => {
+      if (!normalizedSessionSearch) return true;
 
-    return (allSessionsQuery.data ?? []).filter((session) => {
-      const matchesStatus =
-        sessionStatusFilter === 'all' ||
-        (sessionStatusFilter === 'active' && session.status === 'OPEN') ||
-        (sessionStatusFilter === 'closed' && session.status === 'CLOSED');
       const searchableText = [
         session.id,
         session.openedBy.username,
@@ -158,37 +144,14 @@ export default function CashierSessionsPage() {
         .join(' ')
         .toLowerCase();
 
-      return matchesStatus && searchableText.includes(normalizedSessionSearch);
+      return searchableText.includes(normalizedSessionSearch);
     });
-  }, [allSessionsQuery.data, normalizedSessionSearch, sessionStatusFilter]);
-  const totalSessions = isSearchingSessions
-    ? matchingSessions.length
-    : (sessionsQuery.data?.count ?? 0);
-  const sessions = useMemo(
-    () =>
-      isSearchingSessions
-        ? matchingSessions.slice(
-            sessionPagination.pageIndex * sessionPagination.pageSize,
-            (sessionPagination.pageIndex + 1) * sessionPagination.pageSize,
-          )
-        : (sessionsQuery.data?.rows ?? []),
-    [
-      isSearchingSessions,
-      matchingSessions,
-      sessionPagination.pageIndex,
-      sessionPagination.pageSize,
-      sessionsQuery.data?.rows,
-    ],
-  );
-  const sessionListIsLoading = isSearchingSessions
-    ? allSessionsQuery.isLoading
-    : sessionsQuery.isLoading;
-  const sessionListIsError = isSearchingSessions
-    ? allSessionsQuery.isError
-    : sessionsQuery.isError;
-  const sessionListHasData = isSearchingSessions
-    ? allSessionsQuery.data !== undefined
-    : sessionsQuery.data !== undefined;
+  }, [sessionsQuery.data?.rows, normalizedSessionSearch]);
+  const totalSessions = sessionsQuery.data?.count ?? 0;
+  const sessions = matchingSessions;
+  const sessionListIsLoading = sessionsQuery.isLoading;
+  const sessionListIsError = sessionsQuery.isError;
+  const sessionListHasData = sessionsQuery.data !== undefined;
   const hasSessionFilters =
     isSearchingSessions || sessionStatusFilter !== 'all';
   const activeSession = activeSessionQuery.data ?? undefined;
@@ -240,9 +203,9 @@ export default function CashierSessionsPage() {
   ]);
   const lastSessionLabel = !isStoreAdmin
     ? 'Tidak tersedia'
-    : allSessionsQuery.isLoading
+    : latestClosedSessionQuery.isLoading
       ? 'Memuat…'
-      : allSessionsQuery.isError
+      : latestClosedSessionQuery.isError
         ? 'Tidak tersedia'
         : lastClosedSession
           ? formatDate(lastClosedSession.closedAt ?? lastClosedSession.openedAt)
@@ -275,7 +238,6 @@ export default function CashierSessionsPage() {
     activeSession?.openingCash === undefined || !salesAvailable
       ? undefined
       : activeSession.openingCash + salesSummary.cash;
-  console.log(user?.store?.role);
   const canCloseSession = Boolean(
     user?.store?.role === 'admin' ||
     activeSession?.openedBy.userId === user?.sub,
@@ -707,7 +669,9 @@ export default function CashierSessionsPage() {
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-xs text-[var(--muted)]">Starting Items</dt>
+                <dt className="text-xs text-[var(--muted)]">
+                  Jumlah item awal
+                </dt>
                 <dd className="mt-1 text-lg font-semibold tabular-nums text-[var(--heading)]">
                   {activeSession.openingStock.length} item
                 </dd>
@@ -874,8 +838,8 @@ export default function CashierSessionsPage() {
                 />
                 <Input
                   type="search"
-                  aria-label="Cari ID, kasir, catatan"
-                  placeholder="Cari ID, kasir, catatan..."
+                  aria-label="Cari ID, kasir, catatan di halaman ini"
+                  placeholder="Cari di halaman ini..."
                   value={sessionSearch}
                   onChange={(event) => {
                     setSessionSearch(event.target.value);
@@ -928,21 +892,19 @@ export default function CashierSessionsPage() {
               </p>
               <AppButton
                 variant="secondary"
-                onClick={() =>
-                  void (isSearchingSessions
-                    ? allSessionsQuery.refetch()
-                    : sessionsQuery.refetch())
-                }
+                onClick={() => void sessionsQuery.refetch()}
               >
                 Coba lagi
               </AppButton>
             </div>
-          ) : totalSessions === 0 ? (
+          ) : sessions.length === 0 ? (
             <div className="flex flex-col items-center gap-3 border-t border-[var(--border)] px-5 py-8 text-center">
               <p className="text-sm text-[var(--muted)]">
                 {hasSessionFilters
-                  ? 'Tidak ada sesi yang sesuai dengan pencarian atau filter.'
-                  : 'No cashier documents yet.'}
+                  ? isSearchingSessions
+                    ? 'Tidak ada sesi yang cocok di halaman ini. Coba halaman lain atau ubah pencarian.'
+                    : 'Tidak ada sesi dengan status ini.'
+                  : 'Belum ada dokumen sesi kasir.'}
               </p>
               {hasSessionFilters && (
                 <AppButton variant="secondary" onClick={resetSessionFilters}>
@@ -968,36 +930,48 @@ export default function CashierSessionsPage() {
                   tableClassName="table-auto"
                 />
               </div>
-              <TablePagination
-                table={sessionsTable}
-                className="hidden md:flex"
-                pagination={sessionPagination}
-                totalItems={totalSessions}
-                onPageChange={(pageIndex) =>
-                  setSessionPagination((current) => ({ ...current, pageIndex }))
-                }
-                onPageSizeChange={(pageSize) =>
-                  setSessionPagination({ pageIndex: 0, pageSize })
-                }
-                itemLabel="session"
-                itemLabelPlural="sessions"
-              />
-              <TablePagination
-                table={mobileSessionsTable}
-                className="md:hidden"
-                pagination={sessionPagination}
-                totalItems={totalSessions}
-                onPageChange={(pageIndex) =>
-                  setSessionPagination((current) => ({ ...current, pageIndex }))
-                }
-                onPageSizeChange={(pageSize) =>
-                  setSessionPagination({ pageIndex: 0, pageSize })
-                }
-                itemLabel="session"
-                itemLabelPlural="sessions"
-              />
             </>
           )}
+          {!sessionListIsLoading &&
+            !sessionListIsError &&
+            totalSessions > 0 && (
+              <>
+                <TablePagination
+                  table={sessionsTable}
+                  className="hidden md:flex"
+                  pagination={sessionPagination}
+                  totalItems={totalSessions}
+                  onPageChange={(pageIndex) =>
+                    setSessionPagination((current) => ({
+                      ...current,
+                      pageIndex,
+                    }))
+                  }
+                  onPageSizeChange={(pageSize) =>
+                    setSessionPagination({ pageIndex: 0, pageSize })
+                  }
+                  itemLabel="session"
+                  itemLabelPlural="sessions"
+                />
+                <TablePagination
+                  table={mobileSessionsTable}
+                  className="md:hidden"
+                  pagination={sessionPagination}
+                  totalItems={totalSessions}
+                  onPageChange={(pageIndex) =>
+                    setSessionPagination((current) => ({
+                      ...current,
+                      pageIndex,
+                    }))
+                  }
+                  onPageSizeChange={(pageSize) =>
+                    setSessionPagination({ pageIndex: 0, pageSize })
+                  }
+                  itemLabel="session"
+                  itemLabelPlural="sessions"
+                />
+              </>
+            )}
         </SectionCard>
       )}
 

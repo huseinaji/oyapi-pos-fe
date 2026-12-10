@@ -65,6 +65,38 @@ test.describe('Transactions page', () => {
     await expect(orderCount(page)).toHaveText('1');
   });
 
+  test('clears filters from the empty state without nesting buttons', async ({
+    page,
+  }) => {
+    await installApiMocks(page, {
+      authenticated: true,
+      transactionCount: 0,
+    });
+    await page.goto('/transactions');
+    await expect(
+      page.getByRole('heading', { name: 'Transactions', exact: true }).last(),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Advanced filters' }).click();
+    await page.getByRole('button', { name: 'complete', exact: true }).click();
+
+    const clearFiltersButton = page.getByRole('button', {
+      name: 'Clear filters',
+      exact: true,
+    });
+    await expect(clearFiltersButton).toBeVisible();
+    await expect(clearFiltersButton.locator('button')).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Advanced filters 2' }),
+    ).toBeVisible();
+    await clearFiltersButton.click();
+    await expect(
+      page.getByRole('button', { name: 'Advanced filters 1' }),
+    ).toBeVisible();
+    await expect(
+      page.getByText('No transactions found on this page'),
+    ).toBeVisible();
+  });
+
   test('converts UTC timestamps to the browser timezone in the list and detail', async ({
     page,
   }) => {

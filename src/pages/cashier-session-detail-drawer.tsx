@@ -1,16 +1,12 @@
 import { useEffect, useMemo, useState, type TransitionEvent } from 'react';
 import {
   AlertTriangle,
-  CalendarClock,
   Check,
   CheckCircle2,
-  FileText,
-  LogIn,
   LogOut,
   Package,
   Search,
   X,
-  type LucideIcon,
 } from 'lucide-react';
 import { AppButton } from '@/components/ui/app-button';
 import { AppDialog } from '@/components/ui/app-dialog';
@@ -78,34 +74,6 @@ function filterStockRows(rows: SessionStockRow[], query: string) {
 function getStockPage(rows: SessionStockRow[], page: number) {
   const start = page * SESSION_ITEMS_PAGE_SIZE;
   return rows.slice(start, start + SESSION_ITEMS_PAGE_SIZE);
-}
-
-function formatDate(value?: string) {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : new Intl.DateTimeFormat('id-ID', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }).format(date);
-}
-
-function formatDuration(startAt: string, endAt?: string) {
-  const start = new Date(startAt).getTime();
-  const end = endAt ? new Date(endAt).getTime() : Date.now();
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
-    return '—';
-  }
-
-  const totalMinutes = Math.floor((end - start) / 60000);
-  const days = Math.floor(totalMinutes / 1440);
-  const hours = Math.floor((totalMinutes % 1440) / 60);
-  const minutes = totalMinutes % 60;
-
-  if (days) return `${days}d ${hours}h`;
-  if (hours) return `${hours}h ${minutes} min`;
-  return `${minutes} min`;
 }
 
 function buildStockRows(session: CashierSession): SessionStockRow[] {
@@ -331,7 +299,7 @@ export function CashierSessionDetailDrawer({
         swipeDirection={isMobile ? 'down' : 'right'}
       >
         <DrawerContent
-          className="w-full md:w-[min(26rem,92vw)]"
+          className="w-full md:w-[30rem]"
           onTransitionEnd={handleDrawerTransitionEnd}
         >
           {session && (
@@ -497,7 +465,7 @@ export function CashierSessionDetailDrawer({
                   )}
                 </section>
 
-                <section className="space-y-3">
+                <section className="space-y-3 ">
                   <div className="flex items-end justify-between gap-3">
                     <div>
                       <h3 className="text-base font-semibold text-[var(--primary)]">
@@ -537,7 +505,7 @@ export function CashierSessionDetailDrawer({
 
                   {filteredStockRows.length > 0 ? (
                     <>
-                      <div className="overflow-x-auto border-t border-[var(--border)]">
+                      <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
                         <Table>
                           <TableHeader className="bg-[var(--surface-muted)]">
                             <TableRow>
@@ -1050,33 +1018,6 @@ export function CashierSessionDetailDrawer({
         </AppDialog>
       )}
     </>
-  );
-}
-
-function SessionInfo({
-  icon,
-  label,
-  value,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: string;
-}) {
-  const Icon = icon;
-  return (
-    <div className="flex min-w-0 items-start gap-2.5">
-      <Icon
-        size={15}
-        className="mt-0.5 shrink-0 text-[var(--accent)]"
-        aria-hidden="true"
-      />
-      <div className="min-w-0">
-        <dt className="text-xs text-[var(--muted)]">{label}</dt>
-        <dd className="mt-0.5 truncate text-sm font-medium text-[var(--primary)]">
-          {value}
-        </dd>
-      </div>
-    </div>
   );
 }
 

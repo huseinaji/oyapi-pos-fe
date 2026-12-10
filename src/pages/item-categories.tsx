@@ -62,11 +62,11 @@ export default function ItemCategoriesPage() {
       await createMutation.mutateAsync({ name });
       setCategoryName('');
       setCreateOpen(false);
-      toast.success('Item category created', { description: name });
+      toast.success('Kategori Item berhasil terbuat', { description: name });
     } catch (error) {
-      toast.error('Unable to create item category', {
+      toast.error('Tidak bisa membuat Kategori Item', {
         description:
-          error instanceof Error ? error.message : 'Please try again.',
+          error instanceof Error ? error.message : 'Tolong coba lagi.',
       });
     }
   };
@@ -75,14 +75,14 @@ export default function ItemCategoriesPage() {
     if (!deleteTarget) return;
     try {
       await deleteMutation.mutateAsync(deleteTarget.id);
-      toast.success('Item category deleted', {
+      toast.success('Kategori Item berhasil dihapus', {
         description: deleteTarget.name,
       });
       setDeleteTarget(null);
     } catch (error) {
-      toast.error('Unable to delete item category', {
+      toast.error('Tidak bisa menghapus Kategori Item', {
         description:
-          error instanceof Error ? error.message : 'Please try again.',
+          error instanceof Error ? error.message : 'TOlong Coba lagi.',
       });
     }
   };
@@ -91,12 +91,12 @@ export default function ItemCategoriesPage() {
     <div className="space-y-6">
       <PageHeader
         eyebrow="Inventory"
-        title="Item categories"
-        description={`${totalCategories} categories`}
+        title="Kategori Item"
+        description={`${totalCategories} kategori`}
         action={
           <AppButton variant="inverted" onClick={() => setCreateOpen(true)}>
             <Plus size={14} />
-            <span className="ml-2">Add category</span>
+            <span className="ml-2">Tambah kategori</span>
           </AppButton>
         }
       />

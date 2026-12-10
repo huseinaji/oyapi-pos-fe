@@ -37,10 +37,6 @@ export const productsApi = {
       }).then((result) => result.data),
     );
   },
-  get: (storeId: string, id: string) =>
-    Api.get<ApiItem>(
-      `${storeItemsPath(storeId)}/${encodeURIComponent(id)}`,
-    ).then((response) => response.data),
   create: (storeId: string, body: CreateItemDto) =>
     Api.post<ApiItem>(storeItemsPath(storeId), body).then(
       (response) => response.data,

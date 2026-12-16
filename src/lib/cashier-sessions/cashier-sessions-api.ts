@@ -7,6 +7,7 @@ import type {
   CloseCashierSessionDto,
   OpenCashierSessionDto,
 } from './cashier-sessions-types';
+import type { ApiUserRole, ApiUserStatus } from '@/types/api';
 
 type PosSessionItemResponse = {
   itemId: string;
@@ -30,18 +31,24 @@ type PosSessionItemResponse = {
   };
 };
 
-type PosSessionOperatorResponse =
-  | string
-  | {
-      id?: string | number;
-      userId?: string | number;
-      sub?: string | number;
-      username?: string;
-      user?: {
-        id?: string | number;
-        username?: string;
-      } | null;
-    };
+type PosSessionOperatorResponse = {
+  id?: string | number;
+  userId?: string | number;
+  sub?: string | number;
+  username?: string;
+  user?: {
+    id?: string | number;
+    username?: string;
+  } | null;
+};
+
+type CashierSessionCreator = {
+  id: string;
+  username: string;
+  email: string;
+  role: ApiUserRole,
+  status: ApiUserStatus
+}
 
 export type PosSessionResponse = {
   id: string;
@@ -62,6 +69,7 @@ export type PosSessionResponse = {
   closedAt: string | null;
   closedBy: PosSessionOperatorResponse | null;
   items: PosSessionItemResponse[];
+  creator: CashierSessionCreator
 };
 
 type PosSessionFilters = {
@@ -122,7 +130,7 @@ function mapSession(value: PosSessionResponse): CashierSession {
     storeId: value.storeId,
     status: isClosed ? 'CLOSED' : 'OPEN',
     openedAt: value.createdAt,
-    openedBy: mapOperator(value.createdBy),
+    openedBy: value.creator.username,
     ...(typeof value.openingCash === 'number'
       ? { openingCash: value.openingCash }
       : {}),
@@ -143,6 +151,7 @@ export const cashierSessionsApi = {
       const response = await Api.get<PosSessionResponse | null>(
         `${sessionsPath(storeId)}/current-session`,
       );
+      console.log('response', response);
       return response.data ? mapSession(response.data) : null;
     } catch (error) {
       if (error instanceof ApiError && error.statusCode === 404) return null;

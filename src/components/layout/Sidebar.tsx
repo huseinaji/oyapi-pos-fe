@@ -547,17 +547,17 @@ export default function Sidebar({ currentUser }: SidebarProps) {
                     className={`size-3.5 rounded-full transition-[background-color,transform] ${
                       theme === 'dark'
                         ? 'translate-x-4 bg-[var(--accent)]'
-                        : 'bg-[var(--muted)]'
+                        : 'bg-(--muted)'
                     }`}
                   />
                 </span>
               </DropdownMenuCheckboxItem>
-              <DropdownMenuSeparator className="my-1.5 h-px bg-[var(--border-strong)]" />
+              <DropdownMenuSeparator className="my-1.5 h-px bg-(--border-strong)" />
               <DropdownMenuItem
                 variant="destructive"
                 onClick={logout}
                 disabled={logoutMutation.isPending}
-                className="min-h-10 gap-3 rounded-lg px-3 py-2 text-[var(--status-danger)] font-medium"
+                className="min-h-10 gap-3 hover:bg-(--status-danger)/10 rounded-lg px-3 py-2 text-[var(--status-danger)] font-medium"
               >
                 <LogOut aria-hidden="true" />
                 <span>

@@ -136,7 +136,7 @@ export default function CashierSessionsPage() {
 
       const searchableText = [
         session.id,
-        session.openedBy.username,
+        session.openedBy,
         session.closer?.username,
         session.remarks,
       ]
@@ -238,10 +238,7 @@ export default function CashierSessionsPage() {
     activeSession?.openingCash === undefined || !salesAvailable
       ? undefined
       : activeSession.openingCash + salesSummary.cash;
-  const canCloseSession = Boolean(
-    user?.store?.role === 'admin' ||
-    activeSession?.openedBy.userId === user?.sub,
-  );
+
   const [openingDialogOpen, setOpeningDialogOpen] = useState(false);
   const [documentSession, setDocumentSession] = useState<CashierSession | null>(
     null,
@@ -295,10 +292,10 @@ export default function CashierSessionsPage() {
         cell: ({ row }) => formatDate(row.original.openedAt),
       },
       {
-        accessorFn: (session) => session.openedBy.username,
+        accessorFn: (session) => session.openedBy,
         id: 'openedBy',
         header: 'Opened by',
-        cell: ({ row }) => row.original.openedBy.username,
+        cell: ({ row }) => row.original.openedBy,
       },
       {
         accessorFn: (session) => session.openingCash ?? 0,
@@ -374,7 +371,7 @@ export default function CashierSessionsPage() {
         cell: ({ row }) => (
           <div className="min-w-0">
             <p className="truncate font-medium">
-              {row.original.openedBy.username}
+              {row.original.openedBy}
             </p>
             <p className="text-[11px] text-[var(--muted)]">
               {formatDate(row.original.openedAt)}
@@ -428,7 +425,7 @@ export default function CashierSessionsPage() {
       )
       .map((item) => ({
         value: item.id,
-        label: `${item.name} (Bin ${item.bin?.actualQty ?? 0} ${item.bin?.uom ?? item.uom})`,
+        label: `${item.name} (Stok gudang: ${item.bin?.actualQty ?? 0} ${item.bin?.uom ?? item.uom})`,
       }));
   const addOpeningRow = () => {
     openingRowId.current += 1;
@@ -577,16 +574,16 @@ export default function CashierSessionsPage() {
                 <p className="flex items-center gap-2 text-xs font-semibold text-[var(--status-success)]">
                   <CheckCircle2 size={15} aria-hidden="true" />
                   <span>Sesi Kasir Aktif</span>
-                  <span aria-hidden="true" className="text-[var(--muted)]">
+                  <span aria-hidden="true" className="text-(--muted)">
                     ·
                   </span>
-                  <span className="font-mono text-[var(--muted)]">
+                  <span className="font-mono text-(--muted)">
                     {activeSession.id.slice(0, 8).toUpperCase()}
                   </span>
                 </p>
                 <h2
                   id="active-session-store"
-                  className="mt-2 break-words text-xl font-semibold text-[var(--heading)] sm:text-2xl"
+                  className="mt-2 break-words text-xl font-semibold text-(--heading) sm:text-2xl"
                 >
                   {currentStoreQuery.data?.name ??
                     (currentStoreQuery.isLoading
@@ -595,7 +592,7 @@ export default function CashierSessionsPage() {
                 </h2>
                 {currentStoreQuery.isError && (
                   <div
-                    className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--status-danger)]"
+                    className="mt-1 flex flex-wrap items-center gap-2 text-xs text-(--status-danger)"
                     role="alert"
                   >
                     <span>Nama toko gagal dimuat.</span>
@@ -607,10 +604,10 @@ export default function CashierSessionsPage() {
                     </AppButton>
                   </div>
                 )}
-                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--muted)] sm:text-sm">
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-(--muted) sm:text-sm">
                   <span>Dibuka {formatDate(activeSession.openedAt)}</span>
                   <span aria-hidden="true">·</span>
-                  <span>Oleh {activeSession.openedBy.username}</span>
+                  <span>Oleh {activeSession.openedBy}</span>
                   <span aria-hidden="true">·</span>
                   <span>
                     Durasi{' '}
@@ -630,7 +627,7 @@ export default function CashierSessionsPage() {
                   <span className="ml-2">Rincian</span>
                 </AppButton>
                 <AppButton
-                  disabled={!canCloseSession || closeMutation.isPending}
+                  disabled={closeMutation.isPending}
                   onClick={() => {
                     setDocumentSession(activeSession);
                     setDocumentDrawerOpen(false);
@@ -645,7 +642,7 @@ export default function CashierSessionsPage() {
               </div>
             </div>
 
-            <Separator className="bg-[var(--border)]" />
+            <Separator className="bg-sidebar-border" />
 
             <dl className="grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">
               <div className="min-w-0">
@@ -789,7 +786,7 @@ export default function CashierSessionsPage() {
                   disabled={!storeId || openMutation.isPending}
                 >
                   <LogIn size={15} aria-hidden="true" />
-                  <span className="ml-2">Open Cashier</span>
+                  <span className="ml-2">Buka Kasir</span>
                 </AppButton>
               </div>
               <Separator className="bg-[var(--border)]" />
@@ -983,12 +980,12 @@ export default function CashierSessionsPage() {
           setOpeningStockRows([]);
         }}
         title="Open cashier"
-        description="Record the cash float and, optionally, opening stock counts."
+        description="Catat modal awal kas dan, secara opsional, hitung stok awal barang."
         size="lg"
       >
         <div className="space-y-2.5 pb-2">
           <label className="block text-sm font-medium text-[var(--primary)]">
-            Starting cash
+            Modal awal
             <span className="mt-1.5 flex h-12 items-center overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)] transition focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/20">
               <span className="pl-3 text-sm text-[var(--muted)]">Rp</span>
               <input
@@ -1038,12 +1035,12 @@ export default function CashierSessionsPage() {
               <div className="min-w-0">
                 <h3
                   id="starting-items-heading"
-                  className="text-sm font-semibold text-[var(--primary)]"
+                  className="text-sm font-semibold text-(--primary)"
                 >
-                  Starting items (optional)
+                  Item awal (tidak wajib)
                 </h3>
-                <p className="mt-0.5 text-xs text-[var(--muted)]">
-                  Pilih item dan bin yang ingin diaudit saat tutup kasir.
+                <p className="mt-0.5 text-xs text-(--muted)">
+                  Pilih item yang ingin diaudit saat tutup kasir.
                 </p>
               </div>
               <button
@@ -1158,19 +1155,19 @@ export default function CashierSessionsPage() {
                       {item && (
                         <dl className="mt-1 flex flex-wrap gap-x-3 px-1 text-[10px] leading-4 text-[var(--muted)] tabular-nums">
                           <div className="flex gap-1">
-                            <dt>Bin:</dt>
+                            <dt>Total Stok:</dt>
                             <dd>
                               {binQuantity} {unit}
                             </dd>
                           </div>
                           <div className="flex gap-1">
-                            <dt>Reserved:</dt>
+                            <dt>Stok Dipesan:</dt>
                             <dd>
                               {reservedQuantity} {unit}
                             </dd>
                           </div>
                           <div className="flex gap-1 font-medium text-[var(--accent)]">
-                            <dt>Actual Bin:</dt>
+                            <dt>Stok Aktual:</dt>
                             <dd>
                               {availableQuantity} {unit}
                             </dd>
@@ -1205,14 +1202,13 @@ export default function CashierSessionsPage() {
               Tambah baris item
             </button>
             <p className="text-xs text-[var(--muted)]">
-              {openingStockRows.filter((row) => row.itemId).length} opening
-              items
+              {openingStockRows.filter((row) => row.itemId).length} item pembuka
             </p>
           </section>
 
           <div className="sticky bottom-0 z-10 -mx-5 -mb-4 space-y-3 border-t border-[var(--border)] bg-[var(--card)] px-5 pb-4 pt-3">
             <p className="text-xs text-[var(--muted)]">
-              Cashier: {user?.username ?? '—'}
+              Kasir: {user?.username ?? '—'}
             </p>
             <div className="flex justify-end gap-2">
               <AppButton
@@ -1223,7 +1219,7 @@ export default function CashierSessionsPage() {
                   setOpeningStockRows([]);
                 }}
               >
-                Cancel
+                Batal
               </AppButton>
               <AppButton
                 onClick={() => void handleOpenCashier()}
@@ -1231,7 +1227,7 @@ export default function CashierSessionsPage() {
               >
                 <LogIn size={15} />
                 <span className="ml-2">
-                  {openMutation.isPending ? 'Opening...' : 'Create session'}
+                  {openMutation.isPending ? 'Membuka...' : 'Buat sesi kasir'}
                 </span>
               </AppButton>
             </div>
@@ -1250,7 +1246,6 @@ export default function CashierSessionsPage() {
           openClosingDialog={closingDialogOpen}
           onClosingDialogOpenChange={setClosingDialogOpen}
           canClose={Boolean(
-            canCloseSession &&
             documentSession.id === activeSession?.id &&
             documentSession.status === 'OPEN',
           )}

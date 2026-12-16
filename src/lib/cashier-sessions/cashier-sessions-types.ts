@@ -18,7 +18,7 @@ export type CashierSession = {
   storeId: string;
   status: CashierSessionStatus;
   openedAt: string;
-  openedBy: CashierOperator;
+  openedBy: string;
   participants?: CashierOperator[];
   openingCash?: number;
   openingStock: CashierStockSnapshot[];

@@ -110,7 +110,7 @@ export const navItems: NavItem[] = [
     ],
   },
   {
-    groupLabel: 'Sales',
+    groupLabel: 'Penjualan',
     items: [
       {
         href: '/cashier-sessions',
@@ -123,16 +123,16 @@ export const navItems: NavItem[] = [
         label: 'Transaksi',
         icon: 'ReceiptText',
       },
-      {
-        href: '/storefront',
-        label: 'Storefront',
-        icon: 'Store',
-        roles: ['admin'],
-      },
+      // {
+      //   href: '/storefront',
+      //   label: 'Storefront',
+      //   icon: 'Store',
+      //   roles: ['admin'],
+      // },
     ],
   },
   {
-    groupLabel: 'Administration',
+    groupLabel: 'Administrasi',
     items: [
       {
         href: '/users',

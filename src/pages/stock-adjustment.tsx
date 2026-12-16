@@ -57,7 +57,7 @@ function formatDate(value: string) {
 }
 
 function adjustmentTypeLabel(type: StockAdjustmentType) {
-  return type === 'receive' ? 'Stock masuk' : 'Stock keluar';
+  return type === 'receive' ? 'Masuk' : 'Keluar';
 }
 
 function isValidQuantity(value: string) {
@@ -187,28 +187,6 @@ export default function StockAdjustmentPage() {
         ),
       },
       {
-        id: 'items',
-        header: 'Barang',
-        enableSorting: false,
-        cell: ({ row }) => {
-          const firstItem = row.original.items[0];
-          const remainingItems = row.original.items.length - 1;
-
-          return (
-            <div className="max-w-48">
-              <p className="truncate text-sm font-medium text-[var(--primary)]">
-                {firstItem?.items?.name ?? firstItem?.itemId ?? '—'}
-              </p>
-              {remainingItems > 0 && (
-                <p className="mt-1 text-xs text-[var(--muted)]">
-                  +{remainingItems} barang lainnya
-                </p>
-              )}
-            </div>
-          );
-        },
-      },
-      {
         accessorKey: 'createdAt',
         header: () => <span className="block text-right">Tanggal</span>,
         enableSorting: false,
@@ -229,15 +207,11 @@ export default function StockAdjustmentPage() {
         header: 'Adjustment',
         enableSorting: false,
         cell: ({ row }) => {
-          const firstItem = row.original.items[0];
           const remainingItems = row.original.items.length - 1;
 
           return (
             <div className="min-w-0 overflow-hidden">
-              <p className="truncate text-sm font-semibold text-[var(--primary)]">
-                {firstItem?.items?.name ?? firstItem?.itemId ?? 'Adjustment'}
-              </p>
-              <p className="mt-0.5 truncate text-xs text-[var(--muted)]">
+              <p className="mt-0.5 truncate font-bold text-[var(--primary)]">
                 {row.original.id}
               </p>
               <p className="mt-0.5 truncate text-xs text-[var(--muted)]">
@@ -432,7 +406,7 @@ export default function StockAdjustmentPage() {
                 { value: 'receive', label: 'Stock masuk' },
                 { value: 'issue', label: 'Stock keluar' },
               ]}
-              className="w-full sm:w-40 "
+              className="w-full sm:w-40 [&>button]:h-10 [&>button]:min-h-0 [&>button]:rounded-[10px] [&>button]:border [&>button]:border-[var(--border)] [&>button]:bg-[var(--card)]"
               compact
               floating
               aria-label="Filter tipe adjustment"

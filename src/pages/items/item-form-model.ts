@@ -80,9 +80,9 @@ export const emptyItemForm: ItemForm = {
 };
 
 export const ITEM_TYPE_DESCRIPTIONS: Record<ItemType, string> = {
-  finished_good: 'Ready to sell',
-  raw_material: 'Used in recipes',
-  item_bundle: 'Sold as a set',
+  finished_good: 'Siap dijual',
+  raw_material: 'Digunakan dalam resep',
+  item_bundle: 'Dijual sebagai paket',
 };
 
 export function itemToForm(item: ApiItem): ItemForm {

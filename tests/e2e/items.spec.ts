@@ -141,7 +141,7 @@ test.describe('Items catalog', () => {
       'background-color',
       'rgb(255, 255, 255)',
     );
-    await page.getByRole('option', { name: 'Raw Material' }).click();
+    await page.getByRole('option', { name: 'Bahan Baku' }).click();
 
     await expect(
       page.locator('table:visible').getByText('adonan', { exact: true }),
@@ -688,7 +688,7 @@ test.describe('Items catalog', () => {
     );
     await expect(componentRows).toHaveCount(1);
     await componentRows.first().getByRole('button').first().click();
-    await page.getByRole('option', { name: 'adonan · Raw Material' }).click();
+    await page.getByRole('option', { name: 'adonan · Bahan Baku' }).click();
 
     await expect(addComponentButton).toBeEnabled();
     await addComponentButton.click();
@@ -943,7 +943,7 @@ test.describe('Items catalog', () => {
       .filter({ hasText: 'existing component' })
       .click();
     const options = page.getByRole('listbox').getByRole('option');
-    await expect(options).toHaveText(['adonan · Raw Material']);
+    await expect(options).toHaveText(['adonan · Bahan Baku']);
     await expect(
       page.getByRole('option', { name: 'croffle icecream' }),
     ).toHaveCount(0);

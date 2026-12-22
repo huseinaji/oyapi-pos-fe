@@ -45,7 +45,7 @@ export type ApiItem = {
   sellingPrice: number;
   isMaintainStock: boolean;
   createdBy: string | null;
-  creator: CreatorApiType,
+  creator: CreatorApiType;
   createdAt: string;
   updatedAt: string;
   bin: ApiItemBin | null;
@@ -143,9 +143,9 @@ export type ItemType = (typeof ITEM_TYPE_OPTIONS)[number];
 
 /** Display labels for item types */
 export const ITEM_TYPE_LABELS: Record<ItemType, string> = {
-  raw_material: 'Raw Material',
-  finished_good: 'Finished Good',
-  item_bundle: 'Item Bundle',
+  raw_material: 'Bahan Baku',
+  finished_good: 'Barang Jadi',
+  item_bundle: 'Item Paket',
 };
 
 /** Enum values accepted by the backend for item unit of measure */

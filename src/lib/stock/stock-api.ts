@@ -1,11 +1,20 @@
 import { Api } from '../api';
-import type { StockBinResponse, StockLedgerResponse } from './stock-types';
+import type {
+  StockBinResponse,
+  StockLedgerFilters,
+  StockLedgerResponse,
+} from './stock-types';
 
 export const stockApi = {
-  list: (storeId: string, page: number, limit: number) =>
+  list: (
+    storeId: string,
+    page: number,
+    limit: number,
+    filters: StockLedgerFilters = {},
+  ) =>
     Api.get<StockLedgerResponse>(
       `/api/v1/store/${encodeURIComponent(storeId)}/stock-ledger`,
-      { params: { page, limit } },
+      { params: { page, limit, ...filters } },
     ).then((response) => response.data),
   bins: (
     storeId: string,

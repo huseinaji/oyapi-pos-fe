@@ -27,6 +27,7 @@ export type StoreMember = ApiStoreMember & {
 export type ApiStore = {
   id: string;
   name: string;
+  imageFileId?: string | null;
   imageUrl?: string | null;
   address?: string | null;
   phone?: string | null;
@@ -84,7 +85,35 @@ export type DisableStoreMemberDto = {
 /** POST /api/v1/store — request body */
 export type CreateStoreDto = {
   name: string;
+  imageFileId?: string | null;
   imageUrl?: string;
   address?: string;
   phone?: string;
+};
+
+export type UpdateStoreDto = {
+  name?: string;
+  imageFileId?: string | null;
+  address?: string;
+  phone?: string;
+};
+
+export type StoreSettings = {
+  id: string;
+  storeId: string;
+  requireClosingStockCount: boolean;
+  requireOpeningCash: boolean;
+  waSelforderEnabled: boolean;
+  allowNegativeStock: boolean;
+  lowStockThreshold: number | boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type StoreSettingsMutationDto = {
+  requireClosingStockCount: boolean;
+  requireOpeningCash: boolean;
+  waSelforderEnabled: boolean;
+  allowNegativeStock: boolean;
+  lowStockThreshold: number;
 };

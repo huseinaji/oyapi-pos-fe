@@ -18,6 +18,18 @@ async function openItemsPage(
   ).toBeVisible();
 }
 
+async function openEditFromRow(page: Page, itemName: string): Promise<void> {
+  await page
+    .locator('table:visible tbody tr')
+    .filter({ has: page.getByText(itemName, { exact: true }) })
+    .click();
+
+  const detailDrawer = page.getByRole('dialog', { name: itemName });
+  await expect(detailDrawer).toBeVisible();
+  await detailDrawer.getByRole('button', { name: 'Edit item' }).click();
+  await expect(page.getByRole('dialog', { name: 'Edit item' })).toBeVisible();
+}
+
 test.describe('Items catalog', () => {
   test('keeps filters, table, and pagination inside one card on desktop and mobile', async ({
     page,
@@ -144,6 +156,105 @@ test.describe('Items catalog', () => {
     );
   });
 
+  test('views item bin details and opens the ledger filtered to that item', async ({
+    page,
+  }) => {
+    await openItemsPage(page);
+    await page.route(
+      '**/api/v1/store/test-store/stock-ledger**',
+      async (route) =>
+        route.fulfill({
+          status: 200,
+          json: { count: 0, rows: [] },
+        }),
+    );
+
+    const itemRow = page
+      .locator('table:visible tbody tr')
+      .filter({ has: page.getByText('adonan', { exact: true }) });
+    await itemRow.click();
+
+    const detailDrawer = page.getByRole('dialog', { name: 'adonan' });
+    await expect(detailDrawer).toBeVisible();
+    await expect(detailDrawer.locator('figure')).toBeVisible();
+    await expect(detailDrawer.getByText('Foto item · adonan')).toBeVisible();
+    await expect(detailDrawer.getByText('Informasi stok')).toBeVisible();
+    await expect(detailDrawer.getByText('20 Pieces')).toBeVisible();
+    await expect(detailDrawer.getByText('Stok reserved')).toBeVisible();
+    await expect(detailDrawer.getByText('2 Pieces')).toBeVisible();
+    await expect(
+      detailDrawer.getByText('Identitas & klasifikasi'),
+    ).toBeVisible();
+    await expect(detailDrawer.getByText('Visibilitas katalog')).toBeVisible();
+    await expect(detailDrawer.getByText('Tampil di katalog')).toBeVisible();
+    await expect(detailDrawer.getByText('Harga & aturan')).toBeVisible();
+    await expect(
+      detailDrawer.getByRole('heading', { name: 'Timeline' }),
+    ).toBeVisible();
+    await expect(detailDrawer.getByText('Item dibuat')).toBeVisible();
+    await expect(detailDrawer.getByText('Dibuat oleh:')).toContainText(
+      'test-user',
+    );
+    await expect(
+      detailDrawer.getByText('Terakhir diperbarui').last(),
+    ).toBeVisible();
+    await expect(detailDrawer.locator('time[datetime]')).toHaveCount(2);
+    await expect(detailDrawer.getByText(/Aman|In Stock/i)).toHaveCount(0);
+
+    await detailDrawer.getByRole('button', { name: 'Edit item' }).click();
+    const editDrawer = page.getByRole('dialog', { name: 'Edit item' });
+    await expect(editDrawer).toBeVisible();
+    await editDrawer.getByRole('button', { name: 'Close item form' }).click();
+    await expect(editDrawer).toBeHidden();
+
+    await itemRow
+      .getByRole('button', { name: 'Actions for adonan', exact: true })
+      .click();
+    await page.getByRole('menuitem', { name: 'View details' }).click();
+    await expect(detailDrawer).toBeVisible();
+    await detailDrawer.getByRole('button', { name: 'Kembali' }).click();
+
+    await itemRow.click();
+    const reopenedDetailDrawer = page.getByRole('dialog', {
+      name: 'adonan',
+    });
+    const ledgerRequestPromise = page.waitForRequest((request) =>
+      new URL(request.url()).pathname.endsWith('/stock-ledger'),
+    );
+    await reopenedDetailDrawer
+      .getByRole('button', { name: 'Kartu stok' })
+      .click();
+
+    await expect(page).toHaveURL(
+      `/stock-ledger?itemId=${encodeURIComponent(TEST_ITEMS[0].id)}`,
+    );
+    const request = await ledgerRequestPromise;
+    expect(new URL(request.url()).searchParams.get('itemId')).toBe(
+      TEST_ITEMS[0].id,
+    );
+  });
+
+  test('keeps item detail actions visible on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openItemsPage(page);
+    await page
+      .locator('table:visible tbody tr')
+      .filter({ has: page.getByText('adonan', { exact: true }) })
+      .click();
+
+    const detailDrawer = page.getByRole('dialog', { name: 'adonan' });
+    await expect(detailDrawer).toBeVisible();
+    await expect(
+      detailDrawer.getByRole('button', { name: 'Kartu stok' }),
+    ).toBeInViewport();
+    await expect(
+      detailDrawer.getByRole('button', { name: 'Kembali' }),
+    ).toBeInViewport();
+    await expect(
+      detailDrawer.getByRole('button', { name: 'Edit item' }),
+    ).toBeInViewport();
+  });
+
   test('edits an item from the responsive form and can disable it', async ({
     page,
   }) => {
@@ -152,10 +263,7 @@ test.describe('Items catalog', () => {
     await expect(
       page.getByRole('heading', { name: 'Items', exact: true }).last(),
     ).toBeVisible();
-    await page
-      .locator('table:visible')
-      .getByText('croffle icecream', { exact: true })
-      .click();
+    await openEditFromRow(page, 'croffle icecream');
     await page.setViewportSize({ width: 443, height: 900 });
 
     const form = page.getByRole('dialog', { name: 'Edit item' });
@@ -272,10 +380,7 @@ test.describe('Items catalog', () => {
     await expect(
       page.getByRole('heading', { name: 'Items', exact: true }).last(),
     ).toBeVisible();
-    await page
-      .locator('table:visible')
-      .getByText('croffle icecream', { exact: true })
-      .click();
+    await openEditFromRow(page, 'croffle icecream');
 
     const form = page.getByRole('dialog', { name: 'Edit item' });
     const deleteButton = form.getByRole('button', { name: 'Delete item' });
@@ -318,10 +423,7 @@ test.describe('Items catalog', () => {
     page,
   }) => {
     await openItemsPage(page);
-    await page
-      .locator('table:visible')
-      .getByText('adonan filling', { exact: true })
-      .click();
+    await openEditFromRow(page, 'adonan filling');
 
     const form = page.getByRole('dialog', { name: 'Edit item' });
     const initialStock = form.getByRole('textbox', { name: 'Initial stock' });
@@ -513,15 +615,28 @@ test.describe('Items catalog', () => {
       page.getByRole('heading', { name: 'Items', exact: true }).last(),
     ).toBeVisible();
     await page
-      .locator('table:visible')
-      .getByText('croffle icecream', { exact: true })
+      .locator('table:visible tbody tr')
+      .filter({ has: page.getByText('croffle icecream', { exact: true }) })
       .click();
-    const form = page.getByRole('dialog', { name: 'Edit item' });
-    await expect(form).toBeVisible();
-    const detailImage = form.locator('img[alt="Item preview"]');
+    const detailDrawer = page.getByRole('dialog', {
+      name: 'croffle icecream',
+    });
+    const detailImage = detailDrawer.locator('img[alt="croffle icecream"]');
     await expect(detailImage).toBeVisible();
     await expect(detailImage).toHaveAttribute('src', imageUrl);
-    await expect.poll(() => viewUrlRequests).toBe(1);
+    await expect
+      .poll(() =>
+        detailImage.evaluate((image) =>
+          image instanceof HTMLImageElement ? image.naturalWidth : 0,
+        ),
+      )
+      .toBeGreaterThan(0);
+    await expect.poll(() => viewUrlRequests).toBeGreaterThan(0);
+
+    await detailDrawer.getByRole('button', { name: 'Edit item' }).click();
+    const form = page.getByRole('dialog', { name: 'Edit item' });
+    await expect(form).toBeVisible();
+    await expect(form.locator('img[alt="Item preview"]')).toBeVisible();
   });
 
   test('shows initial stock disabled for bundle items when creating', async ({
@@ -745,15 +860,12 @@ test.describe('Items catalog', () => {
     page,
   }) => {
     await openItemsPage(page);
-    await page
-      .locator('table:visible')
-      .getByText('adonan filling', { exact: true })
-      .click();
+    await openEditFromRow(page, 'adonan filling');
 
     const form = page.getByRole('dialog', { name: 'Edit item' });
     await expect(form).toBeVisible();
     await expect(
-      form.getByRole('heading', { name: 'Bundle components' }),
+      form.getByRole('heading', { name: 'Komponen bundle' }),
     ).toBeVisible();
     await expect(form.getByText('croffle icecream')).toBeVisible();
     await expect(
@@ -765,10 +877,7 @@ test.describe('Items catalog', () => {
     page,
   }) => {
     await openItemsPage(page);
-    await page
-      .locator('table:visible')
-      .getByText('adonan filling', { exact: true })
-      .click();
+    await openEditFromRow(page, 'adonan filling');
 
     const form = page.getByRole('dialog', { name: 'Edit item' });
     await page.setViewportSize({ width: 422, height: 900 });
@@ -845,10 +954,7 @@ test.describe('Items catalog', () => {
   }) => {
     const writes = await installApiMocks(page, { authenticated: true });
     await page.goto('/products');
-    await page
-      .locator('table:visible')
-      .getByText('adonan filling', { exact: true })
-      .click();
+    await openEditFromRow(page, 'adonan filling');
 
     const form = page.getByRole('dialog', { name: 'Edit item' });
     await form.locator('input[name="name"]').fill('adonan filling updated');
@@ -884,10 +990,7 @@ test.describe('Items catalog', () => {
     page,
   }) => {
     await openItemsPage(page, { saveStatus: 500 });
-    await page
-      .locator('table:visible')
-      .getByText('adonan filling', { exact: true })
-      .click();
+    await openEditFromRow(page, 'adonan filling');
 
     const form = page.getByRole('dialog', { name: 'Edit item' });
     await form.locator('input[name="name"]').fill('adonan filling updated');
@@ -912,7 +1015,7 @@ test.describe('Items catalog', () => {
     ).toBeHidden();
   });
 
-  test('opens the bundle edit drawer from a row without navigating away', async ({
+  test('opens the item detail drawer from a row without navigating away', async ({
     page,
   }) => {
     await openItemsPage(page);
@@ -921,6 +1024,8 @@ test.describe('Items catalog', () => {
       .getByText('adonan filling', { exact: true })
       .click();
     await expect(page).toHaveURL('/products');
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(
+      page.getByRole('dialog', { name: 'adonan filling' }),
+    ).toBeVisible();
   });
 });

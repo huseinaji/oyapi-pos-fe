@@ -1,5 +1,51 @@
 import { expect, test } from '@playwright/test';
-import { installApiMocks } from './fixtures';
+import { installApiMocks, TEST_ITEMS } from './fixtures';
+
+test('filters stock movements by item, direction, and reference', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await installApiMocks(page, { authenticated: true });
+
+  let ledgerRequest: URL | null = null;
+  await page.route(
+    '**/api/v1/store/test-store/stock-ledger**',
+    async (route) => {
+      ledgerRequest = new URL(route.request().url());
+      await route.fulfill({
+        status: 200,
+        json: { count: 0, rows: [] },
+      });
+    },
+  );
+  await page.goto('/stock-ledger');
+
+  await page.getByRole('button', { name: 'Filter' }).click();
+  const itemFilter = page.getByRole('combobox', { name: 'Filter by item' });
+  await expect(itemFilter).toBeEnabled();
+  await itemFilter.click();
+  await page.getByRole('option', { name: 'adonan', exact: true }).click();
+  await expect
+    .poll(() => ledgerRequest?.searchParams.get('itemId'))
+    .toBe(TEST_ITEMS[0].id);
+
+  await page
+    .getByRole('combobox', { name: 'Filter by movement direction' })
+    .click();
+  await page.getByRole('option', { name: 'Keluar', exact: true }).click();
+  await expect
+    .poll(() => ledgerRequest?.searchParams.get('ledgerDirection'))
+    .toBe('out');
+
+  await page.getByRole('combobox', { name: 'Filter by reference' }).click();
+  await page.getByRole('option', { name: 'Penjualan', exact: true }).click();
+  await expect
+    .poll(() => ledgerRequest?.searchParams.get('reference'))
+    .toBe('sales_invoice');
+  await expect(
+    page.getByRole('button', { name: 'Filter, 3 active' }),
+  ).toBeVisible();
+});
 
 test('shows stock ledger quantity signs using movement direction', async ({
   page,
@@ -67,6 +113,38 @@ test('shows stock ledger quantity signs using movement direction', async ({
   const outQuantity = outDetails.getByText('-4', { exact: true });
   await expect(outQuantity).toBeVisible();
   await expect(outQuantity).toHaveCSS('color', 'rgb(200, 32, 20)');
+  await expect(
+    outDetails.getByRole('heading', { name: 'Quantity' }),
+  ).toBeVisible();
+  await expect(
+    outDetails.getByRole('heading', { name: 'Movement' }),
+  ).toBeVisible();
+  await expect(
+    outDetails.getByRole('heading', { name: 'Reference' }),
+  ).toBeVisible();
+  await expect(
+    outDetails.getByRole('heading', { name: 'Timeline' }),
+  ).toBeVisible();
+  await expect(
+    outDetails.getByText('Movement type', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    outDetails.getByText('Balance after', { exact: true }),
+  ).toBeVisible();
+  await expect(outDetails.getByText('38', { exact: true })).toBeVisible();
+  await expect(
+    outDetails.getByText('pos_session', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    outDetails.getByText('session-123', { exact: true }),
+  ).toBeVisible();
+  await expect(outDetails.getByText('Entry ID', { exact: true })).toBeVisible();
+  await expect(
+    outDetails.getByText('ledger-out', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    outDetails.locator('[data-slot="timeline-date"]'),
+  ).toHaveAttribute('datetime', '2026-11-23T10:50:00.000Z');
 
   await outDetails
     .getByRole('button', { name: 'Close movement details' })

@@ -7,7 +7,7 @@ import type {
   CloseCashierSessionDto,
   OpenCashierSessionDto,
 } from './cashier-sessions-types';
-import type { ApiUserRole, ApiUserStatus } from '@/types/api';
+import type { CreatorApiType } from '../utils/types';
 
 type PosSessionItemResponse = {
   itemId: string;
@@ -42,14 +42,6 @@ type PosSessionOperatorResponse = {
   } | null;
 };
 
-type CashierSessionCreator = {
-  id: string;
-  username: string;
-  email: string;
-  role: ApiUserRole,
-  status: ApiUserStatus
-}
-
 export type PosSessionResponse = {
   id: string;
   storeId: string;
@@ -69,7 +61,7 @@ export type PosSessionResponse = {
   closedAt: string | null;
   closedBy: PosSessionOperatorResponse | null;
   items: PosSessionItemResponse[];
-  creator: CashierSessionCreator
+  creator: CreatorApiType,
 };
 
 type PosSessionFilters = {

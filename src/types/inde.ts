@@ -13,7 +13,6 @@ export type Product = {
 
 export type StoreSettings = {
   name: string;
-  ownerName: string;
   address: string;
   phone: string;
   email: string;

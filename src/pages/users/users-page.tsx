@@ -340,13 +340,13 @@ export default function UsersPage() {
         header: 'Member',
         cell: ({ row }) => (
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-accent)] text-xs font-semibold text-[var(--accent)]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-accent)] text-xs font-semibold text-(--foreground)">
               {row.original.user.username.slice(0, 2).toUpperCase()}
             </div>
             <div className="flex items-center gap-2">
-              <span className="font-medium">{row.original.user.username}</span>
+              <span className="font-medium text-(--foreground)">{row.original.user.username}</span>
               {row.original.userId === currentUser?.sub && (
-                <span className="rounded-full bg-[var(--accent-strong)]/15 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+                <span className="rounded-full bg-[var(--accent-strong)]/15 px-2 py-0.5 text-[10px] font-semibold text-([var(--accent)])">
                   You
                 </span>
               )}
@@ -359,7 +359,7 @@ export default function UsersPage() {
         id: 'email',
         header: 'Email',
         cell: ({ row }) => (
-          <span className="text-[var(--muted)]">{row.original.user.email}</span>
+          <span className="text-(--foreground)">{row.original.user.email}</span>
         ),
       },
       {
@@ -400,19 +400,19 @@ export default function UsersPage() {
             <div className="truncate text-sm font-semibold">
               {row.original.user.username}
               {row.original.userId === currentUser?.sub && (
-                <span className="ml-1.5 text-[10px] font-semibold text-[var(--accent)]">
+                <span className="ml-1.5 text-[10px] font-semibold text-sidebar-ring">
                   You
                 </span>
               )}
             </div>
-            <p className="truncate text-[11px] text-[var(--muted)]">
+            <p className="truncate text-[11px] text-(--muted)">
               {row.original.user.email}
             </p>
             <span
               className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
                 row.original.status === 'active'
-                  ? 'bg-[var(--surface-accent)] text-[var(--status-success)]'
-                  : 'bg-[var(--surface-muted)] text-[var(--muted)]'
+                  ? 'bg-(--surface-accent) text-(--status-success)'
+                  : 'bg-sidebar-accent text-(--muted)'
               }`}
             >
               {row.original.status}
@@ -455,7 +455,7 @@ export default function UsersPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Access control"
+        eyebrow="Administrasi"
         title="Store members"
         description="Manage the people who have access to the active store."
         action={

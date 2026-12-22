@@ -424,7 +424,6 @@ export async function installApiMocks(
           email: 'admin@example.test',
           role: 'ADMIN',
           status: 'ACTIVE',
-          lastLogin: createdAt,
         },
       });
       return;
@@ -498,7 +497,6 @@ export async function installApiMocks(
               email: 'admin@example.test',
               role: 'ADMIN',
               status: 'ACTIVE',
-              lastLogin: createdAt,
             },
           };
         },

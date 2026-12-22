@@ -9,10 +9,10 @@ import type * as React from 'react';
 import {
   Boxes,
   Check,
-  CircleAlert,
   CircleDollarSign,
   FlaskConical,
   Image as ImageIcon,
+  Info,
   Layers,
   PackageOpen,
   Plus,
@@ -156,11 +156,11 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
       }}
       swipeDirection={isMobile ? 'down' : 'right'}
     >
-      <DrawerContent className="w-full md:w-[28rem]">
+      <DrawerContent className="w-full md:w-md">
         <DrawerHeader className="shrink-0 border-b border-[var(--border)] px-4 py-3 text-left">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <DrawerTitle className="text-lg font-bold text-[var(--primary)]">
+              <DrawerTitle className="text-lg font-bold text-(--primary)">
                 {editingId ? 'Edit item' : 'New item'}
               </DrawerTitle>
             </div>
@@ -169,7 +169,7 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
               onClick={onClose}
               disabled={isSaving}
               aria-label="Close item form"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition hover:bg-[var(--surface-muted)] hover:text-(--primary) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
             >
               <X size={16} />
             </button>
@@ -184,12 +184,12 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
         >
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
             {formApiError && (
-              <div className="rounded-[12px] border border-[var(--status-danger)]/20 bg-[var(--status-danger)]/5 p-3 text-sm text-[var(--status-danger)]">
+              <div className="rounded-xl border border-[var(--status-danger)]/20 bg-[var(--status-danger)]/5 p-3 text-sm text-[var(--status-danger)]">
                 {formApiError}
               </div>
             )}
-            <section className="rounded-[12px] border border-[var(--border)] bg-[var(--card)] p-4">
-              <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-[var(--primary)]">
+            <section className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+              <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-(--primary)">
                 <ImageIcon
                   aria-hidden="true"
                   size={15}
@@ -213,12 +213,12 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
                       }
                     />
                   ) : (
-                    <div className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-foreground)] text-[var(--primary)]">
+                    <div className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-foreground)] text-(--primary)">
                       <ImageIcon aria-hidden="true" size={20} />
                     </div>
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-[var(--primary)]">
+                    <p className="text-sm font-semibold text-(--primary)">
                       Item image
                     </p>
                     <p
@@ -231,7 +231,7 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <label
-                        className={`inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 text-xs font-medium text-[var(--primary)] transition focus-within:outline-none focus-within:ring-2 focus-within:ring-[var(--accent)] ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 text-xs font-medium text-(--primary) transition focus-within:outline-none focus-within:ring-2 focus-within:ring-[var(--accent)] ${
                           isUploadingImage
                             ? 'cursor-wait opacity-60'
                             : 'cursor-pointer hover:bg-[var(--surface-muted)]'
@@ -290,8 +290,8 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
               </FieldGroup>
             </section>
 
-            <section className="rounded-[12px] border border-[var(--border)] bg-[var(--card)] p-4">
-              <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-[var(--primary)]">
+            <section className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+              <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-(--primary)">
                 <Boxes
                   aria-hidden="true"
                   size={15}
@@ -301,7 +301,7 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
               </h3>
               <FieldGroup className="mt-4 gap-4">
                 <fieldset className="flex flex-col gap-2">
-                  <legend className="text-sm font-medium text-[var(--primary)]">
+                  <legend className="text-sm font-medium text-(--primary)">
                     Item type{' '}
                     <span className="text-[var(--status-danger)]">*</span>
                   </legend>
@@ -359,7 +359,7 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
                                   </span>
                                 )}
                               </span>
-                              <span className="mt-2 text-left text-xs font-semibold text-[var(--primary)]">
+                              <span className="mt-2 text-left text-xs font-semibold text-(--primary)">
                                 {formatItemType(type)}
                               </span>
                               <span className="mt-0.5 text-left text-[10px] leading-tight text-[var(--muted)]">
@@ -447,7 +447,7 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
             {isBundle && (
               <section
                 aria-labelledby="bundle-components-heading"
-                className="rounded-[12px] border border-[var(--accent)]/50 bg-[var(--surface-accent)]/35 p-4"
+                className="rounded-xl border border-[var(--accent)]/50 bg-[var(--surface-accent)]/35 p-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -456,11 +456,11 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
                       className="flex items-center gap-2 text-sm font-semibold text-[var(--accent-strong)]"
                     >
                       <Layers aria-hidden="true" size={15} />
-                      Bundle components
+                      Komponen bundle
                     </h3>
                     <p className="mt-1 text-xs text-[var(--muted)]">
-                      Choose existing items and the quantity included in one
-                      bundle.
+                      Pilih item yang sudah ada beserta jumlah yang termasuk
+                      dalam satu paket (bundle).
                     </p>
                   </div>
                   <button
@@ -609,9 +609,9 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
               </section>
             )}
 
-            <section className="rounded-[12px] border border-[var(--border)] bg-[var(--card)] p-4">
+            <section className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
               <div className="flex items-center justify-between gap-3">
-                <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-[var(--primary)]">
+                <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-(--primary)">
                   <CircleDollarSign
                     aria-hidden="true"
                     size={15}
@@ -642,7 +642,7 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
                       control={control}
                       render={({ field }) => (
                         <div
-                          className={`flex h-10 overflow-hidden rounded-[12px] border bg-[var(--card)] transition focus-within:ring-2 ${
+                          className={`flex h-10 overflow-hidden rounded-xl border bg-[var(--card)] transition focus-within:ring-2 ${
                             formErrors.basePrice
                               ? 'border-[var(--status-danger)] focus-within:ring-[var(--status-danger)]/15'
                               : 'border-[var(--border)] focus-within:border-[var(--accent)] focus-within:ring-[var(--accent)]/15'
@@ -667,7 +667,7 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
                               field.onChange(Number(event.target.value))
                             }
                             placeholder="0"
-                            className="min-w-0 flex-1 border-0 bg-transparent px-3 py-0 text-right text-sm tabular-nums text-[var(--primary)] outline-none focus:ring-0"
+                            className="min-w-0 flex-1 border-0 bg-transparent px-3 py-0 text-right text-sm tabular-nums text-(--primary) outline-none focus:ring-0"
                           />
                         </div>
                       )}
@@ -684,7 +684,7 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
                       control={control}
                       render={({ field }) => (
                         <div
-                          className={`flex h-10 overflow-hidden rounded-[12px] border bg-[var(--card)] transition focus-within:ring-2 ${
+                          className={`flex h-10 overflow-hidden rounded-xl border bg-[var(--card)] transition focus-within:ring-2 ${
                             formErrors.sellingPrice
                               ? 'border-[var(--status-danger)] focus-within:ring-[var(--status-danger)]/15'
                               : 'border-[var(--accent)] focus-within:border-[var(--accent)] focus-within:ring-[var(--accent)]/15'
@@ -739,17 +739,16 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
                       </FieldLabel>
                       <Popover>
                         <PopoverTrigger
-                          render={
-                            <button
-                              type="button"
-                              aria-label="Informasi stok awal"
-                              className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition hover:text-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                            />
-                          }
+                          type="button"
+                          className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30"
+                          aria-label="Informasi: stok awal"
                         >
-                          <CircleAlert aria-hidden="true" size={14} />
+                          <Info size={13} aria-hidden="true" />
                         </PopoverTrigger>
-                        <PopoverContent>
+                        <PopoverContent
+                          side="top"
+                          className="p-3 text-xs leading-relaxed"
+                        >
                           <p>
                             Hanya digunakan saat buat item baru, kecuali item
                             bundle
@@ -838,17 +837,16 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
                               Disable item
                               <Popover>
                                 <PopoverTrigger
-                                  render={
-                                    <button
-                                      type="button"
-                                      aria-label="Informasi status item"
-                                      className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition hover:text-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                                    />
-                                  }
+                                  type="button"
+                                  className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30"
+                                  aria-label="Informasi: stok awal"
                                 >
-                                  <CircleAlert aria-hidden="true" size={14} />
+                                  <Info size={13} aria-hidden="true" />
                                 </PopoverTrigger>
-                                <PopoverContent>
+                                <PopoverContent
+                                  side="top"
+                                  className="p-3 text-xs leading-relaxed"
+                                >
                                   <p>
                                     Tandai item ini sebagai tidak aktif (tidak
                                     tampil di pos)
@@ -882,17 +880,16 @@ export function ItemFormDrawer(props: ItemFormDrawerProps) {
                             Maintain stock
                             <Popover>
                               <PopoverTrigger
-                                render={
-                                  <button
-                                    type="button"
-                                    aria-label="Informasi pengelolaan stok"
-                                    className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition hover:text-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                                  />
-                                }
+                                type="button"
+                                className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30"
+                                aria-label="Informasi: stok awal"
                               >
-                                <CircleAlert aria-hidden="true" size={14} />
+                                <Info size={13} aria-hidden="true" />
                               </PopoverTrigger>
-                              <PopoverContent>
+                              <PopoverContent
+                                side="top"
+                                className="p-3 text-xs leading-relaxed"
+                              >
                                 <p>
                                   Catat stock masuk dan keluar untuk item ini.
                                 </p>

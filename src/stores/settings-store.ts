@@ -2,7 +2,6 @@ import type { StoreSettings } from '../types/inde';
 import { createStore } from '../lib/store-utils';
 export const defaultSettings: StoreSettings = {
   name: 'POS Studio',
-  ownerName: '',
   address: '',
   phone: '',
   email: '',

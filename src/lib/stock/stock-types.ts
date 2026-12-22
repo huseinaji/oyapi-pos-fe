@@ -24,6 +24,14 @@ export type StockLedgerEntry = {
 
 export type StockLedgerDirection = 'in' | 'out';
 
+export type StockLedgerReference = 'sales_invoice' | 'item' | 'pos_session';
+
+export type StockLedgerFilters = {
+  itemId?: string;
+  ledgerDirection?: StockLedgerDirection;
+  reference?: StockLedgerReference;
+};
+
 export type StockLedgerStatus = 'active' | 'inactive';
 
 export type StockLedgerResponse = {

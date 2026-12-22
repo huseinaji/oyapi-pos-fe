@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Store,
-  User,
   MapPin,
   Phone,
   Mail,
@@ -13,6 +12,7 @@ import {
   Upload,
   X,
   ShoppingCart,
+  Info,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Controller, useForm } from 'react-hook-form';
@@ -23,25 +23,36 @@ import { PageHeader } from '../components/ui/page-header';
 import { AppSelect } from '../components/ui/app-select';
 import type { StoreSettings } from '../types/inde';
 import { defaultSettings } from '../stores/settings-store';
-import { useGetCurrentStoreQuery } from '@/lib/stores/store-store';
+import {
+  useGetCurrentStoreQuery,
+  useStoreSettingsQuery,
+  useUpdateStoreMutation,
+  useUpdateStoreSettingsMutation,
+} from '@/lib/stores/store-store';
+import { useMeQuery } from '@/lib/auth/auth-store';
+import { fileStorageApi } from '@/lib/file-storage/file-storage-api';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 
 const settingsSchema = z.object({
-  name: z.string().min(1, 'Store name is required'),
-  ownerName: z.string(),
+  name: z.string().min(1, 'Nama toko wajib diisi'),
   address: z.string(),
   phone: z.string(),
   email: z
     .string()
     .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), {
-      message: 'Enter a valid email or leave blank',
+      message: 'Masukkan email yang valid atau kosongkan',
     }),
   invoicePrefix: z
     .string()
-    .min(1, 'Required')
-    .max(6, 'Max 6 characters')
-    .regex(/^[A-Z0-9-]+$/i, 'Letters, numbers, and hyphens only'),
-  taxRate: z.number().min(0, 'Min 0').max(100, 'Max 100'),
-  currency: z.string().min(1, 'Required'),
+    .min(1, 'Wajib diisi')
+    .max(6, 'Maksimal 6 karakter')
+    .regex(/^[A-Z0-9-]+$/i, 'Hanya huruf, angka, dan tanda hubung'),
+  taxRate: z.number().min(0, 'Minimal 0').max(100, 'Maksimal 100'),
+  currency: z.string().min(1, 'Wajib diisi'),
   thankYouMessage: z.string(),
   logoUrl: z.string(),
 });
@@ -51,8 +62,23 @@ type SettingsForm = z.infer<typeof settingsSchema>;
 export default function SettingsPage() {
   const { data: storeData, isSuccess: isStoreLoaded } =
     useGetCurrentStoreQuery();
+  const { data: currentUser } = useMeQuery();
+  const storeId = currentUser?.store?.storeId;
+  const storeSettingsQuery = useStoreSettingsQuery(storeId);
+  const updateStoreMutation = useUpdateStoreMutation(storeId);
+  const updateStoreSettingsMutation = useUpdateStoreSettingsMutation(storeId);
   const [settings, setSettings] = useState<StoreSettings>(defaultSettings);
   const [logoPreview, setLogoPreview] = useState(settings.logoUrl);
+  const [pendingImageFileId, setPendingImageFileId] = useState<
+    string | null | undefined
+  >(undefined);
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [requireClosingStockCount, setRequireClosingStockCount] =
+    useState(false);
+  const [requireOpeningCash, setRequireOpeningCash] = useState(false);
+  const [waSelforderEnabled, setWaSelforderEnabled] = useState(false);
+  const [allowNegativeStock, setAllowNegativeStock] = useState(false);
+  const [lowStockThreshold, setLowStockThreshold] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const {
@@ -75,7 +101,6 @@ export default function SettingsPage() {
     const nextSettings: StoreSettings = {
       ...getValues(),
       name: storeData.name ?? '',
-      ownerName: storeData.creator?.username ?? '',
       address: storeData.address ?? '',
       phone: storeData.phone ?? '',
       logoUrl: storeData.imageUrl ?? '',
@@ -83,41 +108,101 @@ export default function SettingsPage() {
 
     setSettings(nextSettings);
     setLogoPreview(nextSettings.logoUrl);
+    setPendingImageFileId(storeData.imageFileId ?? null);
     reset(nextSettings);
   }, [getValues, isDirty, isStoreLoaded, reset, storeData]);
+
+  useEffect(() => {
+    if (!storeSettingsQuery.data) return;
+
+    setRequireClosingStockCount(
+      storeSettingsQuery.data.requireClosingStockCount,
+    );
+    setRequireOpeningCash(storeSettingsQuery.data.requireOpeningCash);
+    setWaSelforderEnabled(storeSettingsQuery.data.waSelforderEnabled);
+    setAllowNegativeStock(storeSettingsQuery.data.allowNegativeStock);
+    setLowStockThreshold(
+      typeof storeSettingsQuery.data.lowStockThreshold === 'number'
+        ? storeSettingsQuery.data.lowStockThreshold
+        : 0,
+    );
+  }, [storeSettingsQuery.data]);
 
   // Live-preview values from the form
   const watched = watch();
 
-  const onSubmit = (data: SettingsForm) => {
-    const payload: StoreSettings = { ...data, logoUrl: logoPreview };
-    setSettings(payload);
-    reset(payload);
-    toast.success('Settings saved', {
-      description: `${data.name} updated successfully.`,
-    });
+  const onSubmit = async (data: SettingsForm) => {
+    if (!storeId) {
+      toast.error('Belum ada toko aktif');
+      return;
+    }
+
+    console.log(data)
+    try {
+      await updateStoreMutation.mutateAsync({
+        name: data.name,
+        address: data.address,
+        phone: data.phone,
+        ...(pendingImageFileId !== undefined
+          ? { imageFileId: pendingImageFileId }
+          : {}),
+      });
+      await updateStoreSettingsMutation.mutateAsync({
+        requireClosingStockCount,
+        requireOpeningCash,
+        waSelforderEnabled,
+        allowNegativeStock,
+        lowStockThreshold,
+      });
+
+      const payload: StoreSettings = { ...data, logoUrl: logoPreview };
+      setSettings(payload);
+      reset(payload);
+      toast.success('Pengaturan disimpan', {
+        description: `${data.name} berhasil diperbarui.`,
+      });
+    } catch (error) {
+      toast.error('Pengaturan gagal disimpan', {
+        description:
+          error instanceof Error ? error.message : 'Silakan coba lagi.',
+      });
+    }
   };
 
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 512 * 1024) {
-      toast.error('Logo too large', {
-        description: 'Maximum file size is 512 KB.',
+    if (!file.type.startsWith('image/')) {
+      toast.error('Pilih file gambar.');
+      return;
+    }
+    if (file.size > 1_500_000) {
+      toast.error('Logo terlalu besar', {
+        description: 'Ukuran maksimum file 1,5 MB.',
       });
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const url = reader.result as string;
-      setLogoPreview(url);
-      setValue('logoUrl', url, { shouldDirty: true });
-    };
-    reader.readAsDataURL(file);
+
+    setIsUploadingLogo(true);
+    try {
+      const uploaded = await fileStorageApi.uploadImage(file);
+      setPendingImageFileId(uploaded.id);
+      setLogoPreview(uploaded.url);
+      setValue('logoUrl', uploaded.url, { shouldDirty: true });
+      toast.success('Logo toko berhasil diunggah');
+    } catch (error) {
+      toast.error('Logo toko gagal diunggah', {
+        description:
+          error instanceof Error ? error.message : 'Silakan coba lagi.',
+      });
+    } finally {
+      setIsUploadingLogo(false);
+    }
   };
 
   const handleRemoveLogo = () => {
     setLogoPreview('');
+    setPendingImageFileId(null);
     setValue('logoUrl', '', { shouldDirty: true });
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -126,24 +211,24 @@ export default function SettingsPage() {
     setSettings(defaultSettings);
     setLogoPreview(defaultSettings.logoUrl);
     reset(defaultSettings);
-    toast.success('Settings reset to defaults');
+    toast.success('Pengaturan dikembalikan ke bawaan');
   };
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Configuration"
-        title="Settings"
-        description="Store profile, tax configuration, and receipt customisation"
+        eyebrow="Administrasi"
+        title="Pengaturan"
+        description="Profil toko, konfigurasi kasir, dan penyesuaian struk"
         action={
           <div className="flex flex-wrap gap-2">
             <AppButton variant="secondary-inverted" onClick={handleReset}>
               <RotateCcw size={14} />
-              <span className="ml-2">Reset</span>
+              <span className="ml-2">Atur ulang</span>
             </AppButton>
             <AppButton variant="inverted" onClick={handleSubmit(onSubmit)}>
               <Save size={14} />
-              <span className="ml-2">Save changes</span>
+              <span className="ml-2">Simpan perubahan</span>
             </AppButton>
           </div>
         }
@@ -152,43 +237,33 @@ export default function SettingsPage() {
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
         {/* ── Store identity ── */}
         <SettingsSection
-          title="Store identity"
-          description="Name and owner shown on receipts and in the sidebar."
+          title="Identitas toko"
+          description="Nama dan logo toko yang digunakan pada struk dan aplikasi."
         >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label="Store name"
-              required
-              error={errors.name?.message}
-              icon={Store}
-            >
-              <input
-                {...register('name')}
-                placeholder="e.g. Kopi Senja"
-                className={inputClass(!!errors.name)}
-              />
-            </Field>
-
-            <Field label="Owner name" icon={User}>
-              <input
-                {...register('ownerName')}
-                placeholder="e.g. Husein Aji"
-                className={inputClass(false)}
-              />
-            </Field>
-          </div>
+          <Field
+            label="Nama toko"
+            required
+            error={errors.name?.message}
+            icon={Store}
+          >
+            <input
+              {...register('name')}
+              placeholder="Contoh: Kopi Senja"
+              className={inputClass(!!errors.name)}
+            />
+          </Field>
 
           {/* Logo upload */}
           <div>
             <p className="mb-2 text-sm font-medium text-[var(--muted)]">
-              Store logo
+              Logo toko
             </p>
             <div className="flex items-center gap-4">
               <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]">
                 {logoPreview ? (
                   <img
                     src={logoPreview}
-                    alt="Store logo preview"
+                    alt="Pratinjau logo toko"
                     className="h-full w-full object-contain p-1"
                   />
                 ) : (
@@ -207,10 +282,11 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploadingLogo}
                   className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-2 text-sm font-medium transition hover:border-[var(--accent)]/40 active:scale-95"
                 >
                   <Upload size={14} />
-                  Upload logo
+                  {isUploadingLogo ? 'Mengunggah...' : 'Unggah logo'}
                 </button>
                 {logoPreview && (
                   <button
@@ -218,11 +294,11 @@ export default function SettingsPage() {
                     onClick={handleRemoveLogo}
                     className="inline-flex items-center gap-1.5 text-xs text-[var(--status-danger)] transition hover:opacity-70"
                   >
-                    <X size={12} /> Remove logo
+                    <X size={12} /> Hapus logo
                   </button>
                 )}
                 <p className="text-xs text-[var(--muted)]">
-                  PNG, JPG or SVG · max 512 KB
+                  PNG, JPG atau SVG · maksimal 1,5 MB
                 </p>
               </div>
             </div>
@@ -231,10 +307,10 @@ export default function SettingsPage() {
 
         {/* ── Contact & location ── */}
         <SettingsSection
-          title="Contact & location"
-          description="Printed on receipts below the store name."
+          title="Kontak & lokasi"
+          description="Dicetak pada struk di bawah nama toko."
         >
-          <Field label="Address" icon={MapPin}>
+          <Field label="Alamat" icon={MapPin}>
             <textarea
               {...register('address')}
               rows={2}
@@ -244,7 +320,7 @@ export default function SettingsPage() {
           </Field>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Phone" icon={Phone}>
+            <Field label="Telepon" icon={Phone}>
               <input
                 {...register('phone')}
                 type="tel"
@@ -266,16 +342,16 @@ export default function SettingsPage() {
 
         {/* ── Tax & billing ── */}
         <SettingsSection
-          title="Tax & billing"
-          description="Tax rate is applied to every transaction. Invoice prefix is prepended to auto-generated invoice numbers."
+          title="Pajak & penagihan"
+          description="Pengaturan pajak dan awalan nomor faktur untuk transaksi."
         >
           <div className="grid gap-4 sm:grid-cols-3">
             <Field
-              label="Invoice prefix"
+              label="Awalan faktur"
               required
               error={errors.invoicePrefix?.message}
               icon={Hash}
-              hint={`Preview: ${(watched.invoicePrefix || 'INV').toUpperCase()}-1023`}
+              hint={`Pratinjau: ${(watched.invoicePrefix || 'INV').toUpperCase()}-1023`}
             >
               <input
                 {...register('invoicePrefix')}
@@ -286,10 +362,10 @@ export default function SettingsPage() {
             </Field>
 
             <Field
-              label="Tax rate (%)"
+              label="Tarif pajak (%)"
               error={errors.taxRate?.message}
               icon={Percent}
-              hint="Applied to subtotal after discount"
+              hint="Diterapkan pada subtotal setelah diskon"
             >
               <input
                 {...register('taxRate', { valueAsNumber: true })}
@@ -302,7 +378,7 @@ export default function SettingsPage() {
               />
             </Field>
 
-            <Field label="Currency" required icon={Store}>
+            <Field label="Mata uang" required icon={Store}>
               <Controller
                 name="currency"
                 control={control}
@@ -317,7 +393,7 @@ export default function SettingsPage() {
                       { value: 'MYR', label: 'MYR — Malaysian Ringgit' },
                     ]}
                     className={selectClass()}
-                    aria-label="Currency"
+                    aria-label="Mata uang"
                   />
                 )}
               />
@@ -325,15 +401,72 @@ export default function SettingsPage() {
           </div>
         </SettingsSection>
 
+        <SettingsSection
+          title="Operasional kasir"
+          description="Pengaturan yang digunakan saat membuka dan menutup sesi kasir."
+        >
+          {storeSettingsQuery.isLoading ? (
+            <p className="text-sm text-[var(--muted)]">
+              Memuat pengaturan toko...
+            </p>
+          ) : storeSettingsQuery.isError ? (
+            <p className="text-sm text-[var(--status-danger)]">
+              Pengaturan toko tidak dapat dimuat.
+            </p>
+          ) : (
+            <div className="grid gap-3 lg:grid-cols-2">
+              <CashierSettingToggle
+                label="Wajib hitung stok penutup"
+                description="Kasir wajib menghitung stok penutup sebelum menutup sesi."
+                checked={requireClosingStockCount}
+                onChange={setRequireClosingStockCount}
+              />
+              <CashierSettingToggle
+                label="Wajib uang kas awal"
+                description="Kasir wajib memasukkan jumlah uang kas awal."
+                checked={requireOpeningCash}
+                onChange={setRequireOpeningCash}
+              />
+              <CashierSettingToggle
+                label="Izinkan stok negatif"
+                description="Izinkan jumlah stok menjadi kurang dari nol."
+                checked={allowNegativeStock}
+                onChange={setAllowNegativeStock}
+              />
+              {/* <CashierSettingToggle
+                label="Self-order WhatsApp"
+                description="Aktifkan self-order melalui WhatsApp untuk toko ini."
+                checked={waSelforderEnabled}
+                onChange={setWaSelforderEnabled}
+              />
+              <Field label="Ambang stok rendah" icon={Hash}>
+                <input
+                  type="number"
+                  min={0}
+                  value={lowStockThreshold}
+                  onChange={(event) =>
+                    setLowStockThreshold(
+                      Number.isFinite(event.target.valueAsNumber)
+                        ? event.target.valueAsNumber
+                        : 0,
+                    )
+                  }
+                  className={inputClass(false)}
+                />
+              </Field> */}
+            </div>
+          )}
+        </SettingsSection>
+
         {/* ── Receipt customisation ── */}
         <SettingsSection
-          title="Receipt"
-          description="Footer message printed at the bottom of every receipt."
+          title="Struk"
+          description="Pesan bagian bawah yang dicetak pada setiap struk."
         >
-          <Field label="Thank-you message" icon={MessageSquare}>
+          <Field label="Pesan terima kasih" icon={MessageSquare}>
             <input
               {...register('thankYouMessage')}
-              placeholder="Thank you for your purchase!"
+              placeholder="Terima kasih telah berbelanja!"
               className={inputClass(false)}
             />
           </Field>
@@ -341,7 +474,7 @@ export default function SettingsPage() {
           {/* Live receipt preview */}
           <div>
             <p className="mb-3 text-sm font-medium text-[var(--muted)]">
-              Live preview
+              Pratinjau langsung
             </p>
             <div className="mx-auto max-w-[280px] rounded-[12px] border border-dashed border-[var(--border)] bg-[var(--surface-muted)]/50 p-5 font-mono text-[12px]">
               {/* Header */}
@@ -357,7 +490,7 @@ export default function SettingsPage() {
                     <ShoppingCart size={16} />
                   </div>
                 )}
-                <p className="font-semibold">{watched.name || 'Store name'}</p>
+                <p className="font-semibold">{watched.name || 'Nama toko'}</p>
                 {watched.address && (
                   <p className="mt-0.5 text-[11px] text-[var(--muted)]">
                     {watched.address}
@@ -392,7 +525,7 @@ export default function SettingsPage() {
                   <span>Rp 68.000</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Tax ({watched.taxRate ?? 11}%)</span>
+                  <span>Pajak ({watched.taxRate ?? 11}%)</span>
                   <span>
                     Rp{' '}
                     {Math.round(
@@ -414,7 +547,7 @@ export default function SettingsPage() {
               <div className="my-2 border-t border-dashed border-[var(--border)]" />
 
               <p className="text-center italic text-[var(--muted)]">
-                {watched.thankYouMessage || 'Thank you for your purchase!'}
+                {watched.thankYouMessage || 'Terima kasih telah berbelanja!'}
               </p>
             </div>
           </div>
@@ -424,7 +557,7 @@ export default function SettingsPage() {
         {isDirty && (
           <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[var(--border)] bg-[var(--card)] px-5 py-3 shadow-[0_4px_16px_rgba(0,0,0,0.14)]">
             <p className="text-sm text-[var(--muted)]">
-              You have unsaved changes
+              Anda memiliki perubahan yang belum disimpan
             </p>
             <div className="flex gap-2">
               <AppButton
@@ -434,11 +567,11 @@ export default function SettingsPage() {
                   setLogoPreview(settings.logoUrl);
                 }}
               >
-                Discard
+                Batalkan
               </AppButton>
               <AppButton variant="primary" type="submit">
                 <Save size={14} />
-                <span className="ml-2">Save</span>
+                <span className="ml-2">Simpan</span>
               </AppButton>
             </div>
           </div>
@@ -460,11 +593,11 @@ function SettingsSection({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-[16px] border border-[var(--border)] bg-[var(--card)] shadow-[0_0_0.5px_rgba(0,0,0,0.14),0_1px_1px_rgba(0,0,0,0.24)]">
-      <div className="border-b border-[var(--border)] px-5 py-4">
+    <div className="rounded-2xl border border-sidebar-border bg-(--card) shadow-[0_0_0.5px_rgba(0,0,0,0.14),0_1px_1px_rgba(0,0,0,0.24)]">
+      <div className="border-b border-sidebar-border px-5 py-4">
         <h2 className="text-base font-semibold">{title}</h2>
         {description && (
-          <p className="mt-0.5 text-sm text-[var(--muted)]">{description}</p>
+          <p className="mt-0.5 text-sm text-(--muted)">{description}</p>
         )}
       </div>
       <div className="space-y-4 px-5 py-5">{children}</div>
@@ -495,12 +628,58 @@ function Field({
         {required && <span className="text-[var(--status-danger)]"> *</span>}
       </label>
       {children}
-      {hint && !error && (
-        <p className="mt-1.5 text-xs">{hint}</p>
-      )}
+      {hint && !error && <p className="mt-1.5 text-xs">{hint}</p>}
       {error && (
         <p className="mt-1.5 text-xs text-[var(--status-danger)]">{error}</p>
       )}
+    </div>
+  );
+}
+
+function CashierSettingToggle({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-[12px] border border-[var(--border)] px-4 py-3">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className="block truncate text-sm font-medium">{label}</span>
+        <Popover>
+          <PopoverTrigger
+            type="button"
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30"
+            aria-label={`Informasi: ${label}`}
+          >
+            <Info size={13} aria-hidden="true" />
+          </PopoverTrigger>
+          <PopoverContent side="top" className="p-3 text-xs leading-relaxed">
+            {description}
+          </PopoverContent>
+        </Popover>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={() => onChange(!checked)}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 ${
+          checked ? 'bg-[var(--accent)]' : 'bg-[var(--border)]'
+        }`}
+      >
+        <span
+          className={`absolute top-1 size-4 rounded-full border border-black/10 bg-white shadow-sm transition-all ${
+            checked ? 'left-[19px]' : 'left-1'
+          }`}
+        />
+      </button>
     </div>
   );
 }

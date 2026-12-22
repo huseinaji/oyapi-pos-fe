@@ -1,5 +1,29 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { installApiMocks, STORE_ID } from './fixtures';
+
+async function expectDropdownAnchored(page: Page, trigger: Locator) {
+  const listbox = page.getByRole('listbox');
+  const [triggerBounds, optionsBounds] = await Promise.all([
+    trigger.boundingBox(),
+    listbox.boundingBox(),
+  ]);
+  if (!triggerBounds || !optionsBounds) {
+    throw new Error('The dropdown should be anchored to its trigger.');
+  }
+  const belowTop = triggerBounds.y + triggerBounds.height + 6;
+  const aboveTop = triggerBounds.y - optionsBounds.height - 6;
+  expect(
+    Math.min(
+      Math.abs(optionsBounds.y - belowTop),
+      Math.abs(optionsBounds.y - aboveTop),
+    ),
+  ).toBeLessThan(2);
+  expect(optionsBounds.y).toBeGreaterThanOrEqual(8);
+  const viewportHeight = await page.evaluate(() => window.innerHeight);
+  expect(optionsBounds.y + optionsBounds.height).toBeLessThanOrEqual(
+    viewportHeight - 8,
+  );
+}
 
 test('centers the mobile member drawer and disables only the store membership', async ({
   page,
@@ -199,7 +223,7 @@ test('enables an inactive member through the store assign endpoint', async ({
 });
 
 test('store admins can edit only a member store role', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: 1280, height: 480 });
   await installApiMocks(page, {
     authenticated: true,
     storeRole: 'admin',
@@ -258,6 +282,14 @@ test('store admins can edit only a member store role', async ({ page }) => {
   );
 
   await page.goto('/users');
+  const pageSizeSelect = page.getByRole('combobox', {
+    name: 'Rows per page',
+  });
+  await expect(pageSizeSelect).toBeVisible();
+  await pageSizeSelect.click();
+  await expectDropdownAnchored(page, pageSizeSelect);
+  await pageSizeSelect.click();
+  await expect(page.getByRole('listbox')).toBeHidden();
   await page
     .locator('table:visible')
     .getByText('cashier-to-promote', { exact: true })
@@ -269,14 +301,23 @@ test('store admins can edit only a member store role', async ({ page }) => {
   await expect(drawer).toBeVisible();
   await expect(drawer.getByRole('textbox')).toHaveCount(0);
   const roleSelect = drawer.getByRole('combobox', { name: 'Store role' });
+  const roleSelectBounds = await roleSelect.boundingBox();
+  expect(roleSelectBounds?.width).toBeGreaterThan(120);
+  const saveRoleButton = drawer.getByRole('button', { name: 'Save role' });
+  await expect(saveRoleButton).toBeDisabled();
   await roleSelect.click();
+  await expectDropdownAnchored(page, roleSelect);
   await page.getByRole('option', { name: 'Admin', exact: true }).click();
-  await drawer.getByRole('button', { name: 'Save role' }).click();
+  await expect(roleSelect).toContainText('Admin');
+  await expect(saveRoleButton).toBeEnabled();
+  await saveRoleButton.click();
 
-  await expect.poll(() => editRequest).toEqual({
-    path: `/api/v1/store/${STORE_ID}/members/${member.id}`,
-    body: { userId: member.userId, role: 'admin' },
-  });
+  await expect
+    .poll(() => editRequest)
+    .toEqual({
+      path: `/api/v1/store/${STORE_ID}/members/${member.id}`,
+      body: { userId: member.userId, role: 'admin' },
+    });
   await expect(drawer).toBeHidden();
   await expect(
     page.locator('table:visible').getByText('admin', { exact: true }),

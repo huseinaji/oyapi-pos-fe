@@ -82,6 +82,7 @@ import {
   itemSchema,
 } from './item-form-model';
 import { ItemFormDrawer } from './item-form-drawer';
+import { ItemDetailDrawer } from './item-detail-drawer';
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -109,17 +110,17 @@ function renderItemThumbnail(
   return (
     <div
       data-slot="item-thumbnail"
-      className="relative size-11 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]"
+      className="relative h-12 w-16 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]"
     >
       <ImageIcon
         aria-hidden="true"
-        className="absolute inset-0 m-auto size-4 text-[var(--muted)]"
+        className="absolute inset-0 m-auto size-5 text-(--muted)"
       />
       {(item.imageUrl || item.imageFileId) && (
         <ProductImage
           src={item.imageUrl ?? undefined}
           fileId={item.imageFileId}
-          alt=""
+          alt={item.name}
           className="absolute inset-0 size-full object-cover"
         />
       )}
@@ -176,6 +177,7 @@ export default function ProductsPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const editingItem = items.find((item) => item.id === editingId) ?? null;
+  const [viewingItem, setViewingItem] = useState<ApiItem | null>(null);
   const [deletingItem, setDeletingItem] = useState<ApiItem | null>(null);
   const [formApiError, setFormApiError] = useState<string | null>(null);
   const formMethods = useForm<ItemForm, unknown, ItemForm>({
@@ -276,11 +278,16 @@ export default function ProductsPage() {
   const openEdit = (item: ApiItem) => {
     imageUploadRequestId.current += 1;
     setIsUploadingImage(false);
+    setViewingItem(null);
     setEditingId(item.id);
     setSaveConfirmationOpen(false);
     reset(itemToForm(item));
     setFormApiError(null);
     setFormOpen(true);
+  };
+
+  const openView = (item: ApiItem) => {
+    setViewingItem(item);
   };
 
   const closeForm = () => {
@@ -505,6 +512,11 @@ export default function ProductsPage() {
           <RowActions
             label={`Actions for ${row.original.name}`}
             actions={[
+              {
+                label: 'View details',
+                icon: Eye,
+                onClick: () => openView(row.original),
+              },
               {
                 label: 'Edit',
                 icon: PencilLine,
@@ -742,7 +754,7 @@ export default function ProductsPage() {
                 <ItemsTable
                   desktopTable={desktopTable}
                   mobileTable={mobileTable}
-                  onRowClick={openEdit}
+                  onRowClick={openView}
                 />
 
                 <ItemsPagination
@@ -780,6 +792,16 @@ export default function ProductsPage() {
       </SectionCard>
 
       {/* Create / Edit drawer */}
+      <ItemDetailDrawer
+        item={viewingItem}
+        open={Boolean(viewingItem)}
+        isMobile={isMobile}
+        onOpenChange={(open) => {
+          if (!open) setViewingItem(null);
+        }}
+        onEdit={openEdit}
+      />
+
       <FormProvider {...formMethods}>
         <ItemFormDrawer
           open={formOpen}

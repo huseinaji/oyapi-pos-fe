@@ -18,7 +18,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { SectionCard } from '@/components/ui/section-card';
 import { Separator } from '@/components/ui/separator';
 import { useMeQuery } from '@/lib/auth/auth-store';
-import { useProductsQuery } from '@/lib/product/product-store';
+import { useAvailableCashierSessionItemQuery } from '@/lib/product/product-store';
 import {
   useCashierCurrentSessionQuery,
   useCashierSessionsPageQuery,
@@ -96,7 +96,7 @@ export default function CashierSessionsPage() {
   });
   const normalizedSessionSearch = sessionSearch.trim().toLowerCase();
   const isSearchingSessions = Boolean(normalizedSessionSearch);
-  const productsQuery = useProductsQuery();
+  const availableCashierSessionItem = useAvailableCashierSessionItemQuery();
   const sessionFilters =
     sessionStatusFilter === 'all' ? {} : { status: sessionStatusFilter };
   const sessionsQuery = useCashierSessionsPageQuery(
@@ -345,7 +345,7 @@ export default function CashierSessionsPage() {
         header: 'Status',
         cell: ({ row }) => (
           <span
-            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${row.original.status === 'OPEN' ? 'bg-[var(--status-success)]/10 text-[var(--status-success)]' : 'bg-[var(--surface-muted)] text-[var(--muted)]'}`}
+            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${row.original.status === 'OPEN' ? 'bg-[var(--status-success)]/10 text-[var(--status-success)]' : 'bg-[var(--surface-muted)] text-(--muted)'}`}
           >
             {row.original.status}
           </span>
@@ -370,13 +370,11 @@ export default function CashierSessionsPage() {
         header: 'Session',
         cell: ({ row }) => (
           <div className="min-w-0">
-            <p className="truncate font-medium">
-              {row.original.openedBy}
-            </p>
-            <p className="text-[11px] text-[var(--muted)]">
+            <p className="truncate font-medium">{row.original.openedBy}</p>
+            <p className="text-[11px] text-(--muted)">
               {formatDate(row.original.openedAt)}
             </p>
-            <p className="mt-1 text-[11px] tabular-nums text-[var(--muted)]">
+            <p className="mt-1 text-[11px] tabular-nums text-(--muted)">
               Start{' '}
               {row.original.openingCash === undefined
                 ? '—'
@@ -393,7 +391,7 @@ export default function CashierSessionsPage() {
         header: 'Status',
         cell: ({ row }) => (
           <span
-            className={`rounded-full px-2 py-1 text-[11px] font-semibold ${row.original.status === 'OPEN' ? 'bg-[var(--status-success)]/10 text-[var(--status-success)]' : 'bg-[var(--surface-muted)] text-[var(--muted)]'}`}
+            className={`rounded-full px-2 py-1 text-[11px] font-semibold ${row.original.status === 'OPEN' ? 'bg-[var(--status-success)]/10 text-[var(--status-success)]' : 'bg-[var(--surface-muted)] text-(--muted)'}`}
           >
             {row.original.status}
           </span>
@@ -408,7 +406,7 @@ export default function CashierSessionsPage() {
     getCoreRowModel: getCoreRowModel(),
     getRowId: (session) => session.id,
   });
-  const availableItems = (productsQuery.data?.rows ?? []).filter(
+  const availableItems = (availableCashierSessionItem.data ?? []).filter(
     (item) => item.type !== 'item_bundle' && item.isMaintainStock,
   );
 
@@ -567,7 +565,7 @@ export default function CashierSessionsPage() {
         <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
           <section
             aria-labelledby="active-session-store"
-            className="flex min-w-0 flex-col justify-between gap-5 rounded-xl border border-[var(--border)] bg-[var(--card)] p-5"
+            className="flex min-w-0 flex-col justify-between gap-5 rounded-xl border border-sidebar-border bg-(--card) p-5"
           >
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
@@ -646,30 +644,30 @@ export default function CashierSessionsPage() {
 
             <dl className="grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">
               <div className="min-w-0">
-                <dt className="text-xs text-[var(--muted)]">Estimasi Kas</dt>
-                <dd className="mt-1 text-lg font-semibold tabular-nums text-[var(--heading)]">
+                <dt className="text-xs text-(--muted)">Estimasi Kas</dt>
+                <dd className="mt-1 text-lg font-semibold tabular-nums text-(--heading)">
                   {estimatedCash === undefined ? '—' : formatRp(estimatedCash)}
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-xs text-[var(--muted)]">Modal Awal</dt>
-                <dd className="mt-1 text-lg font-semibold tabular-nums text-[var(--heading)]">
+                <dt className="text-xs text-(--muted)">Modal Awal</dt>
+                <dd className="mt-1 text-lg font-semibold tabular-nums text-(--heading)">
                   {activeSession.openingCash === undefined
                     ? '—'
                     : formatRp(activeSession.openingCash)}
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-xs text-[var(--muted)]">Penjualan</dt>
-                <dd className="mt-1 text-lg font-semibold tabular-nums text-[var(--heading)]">
+                <dt className="text-xs text-(--muted)">Penjualan</dt>
+                <dd className="mt-1 text-lg font-semibold tabular-nums text-(--heading)">
                   {salesAvailable ? formatRp(salesSummary.total) : '—'}
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-xs text-[var(--muted)]">
+                <dt className="text-xs text-(--muted)">
                   Jumlah item awal
                 </dt>
-                <dd className="mt-1 text-lg font-semibold tabular-nums text-[var(--heading)]">
+                <dd className="mt-1 text-lg font-semibold tabular-nums text-(--heading)">
                   {activeSession.openingStock.length} item
                 </dd>
               </div>
@@ -678,15 +676,15 @@ export default function CashierSessionsPage() {
 
           <section
             aria-labelledby="session-payment-title"
-            className="flex min-w-0 flex-col rounded-xl border border-[var(--border)] bg-[var(--card)] p-5"
+            className="flex min-w-0 flex-col rounded-xl border border-sidebar-border bg-(--card) p-5"
           >
             <h2
               id="session-payment-title"
-              className="text-sm font-medium text-[var(--primary)]"
+              className="text-sm font-medium text-(--primary)"
             >
               Komposisi Pembayaran Sesi
             </h2>
-            <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--heading)]">
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-(--heading)">
               {salesAvailable ? formatRp(salesSummary.total) : '—'}
             </p>
 
@@ -694,20 +692,20 @@ export default function CashierSessionsPage() {
 
             <dl className="flex flex-col gap-3 text-xs sm:text-sm">
               <div className="flex items-center justify-between gap-3">
-                <dt className="text-[var(--muted)]">Penjualan Tunai (Cash)</dt>
-                <dd className="shrink-0 font-semibold tabular-nums text-[var(--primary)]">
+                <dt className="text-(--muted)">Penjualan Tunai (Cash)</dt>
+                <dd className="shrink-0 font-semibold tabular-nums text-(--primary)">
                   {salesAvailable ? formatRp(salesSummary.cash) : '—'}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3">
-                <dt className="text-[var(--muted)]">QRIS &amp; Transfer</dt>
-                <dd className="shrink-0 font-semibold tabular-nums text-[var(--primary)]">
+                <dt className="text-(--muted)">QRIS &amp; Transfer</dt>
+                <dd className="shrink-0 font-semibold tabular-nums text-(--primary)">
                   {salesAvailable ? formatRp(salesSummary.qris) : '—'}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3">
-                <dt className="text-[var(--muted)]">Laci = Modal + Tunai</dt>
-                <dd className="shrink-0 font-semibold tabular-nums text-[var(--heading)]">
+                <dt className="text-(--muted)">Laci = Modal + Tunai</dt>
+                <dd className="shrink-0 font-semibold tabular-nums text-(--heading)">
                   {estimatedCash === undefined ? '—' : formatRp(estimatedCash)}
                 </dd>
               </div>
@@ -715,7 +713,7 @@ export default function CashierSessionsPage() {
 
             <Separator className="my-4 bg-[var(--border)]" />
 
-            <p className="text-xs leading-relaxed text-[var(--muted)]">
+            <p className="text-xs leading-relaxed text-(--muted)">
               Stok bin dikelola otomatis dari item selama sesi berjalan dan
               disinkronkan saat penutupan kasir.
             </p>
@@ -744,10 +742,10 @@ export default function CashierSessionsPage() {
       ) : (
         <section
           aria-labelledby="open-session-title"
-          className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-sm"
+          className="overflow-hidden rounded-xl border border-sidebar-border bg-(--card) shadow-sm"
         >
           {activeSessionQuery.isLoading ? (
-            <p className="p-5 text-sm text-[var(--muted)]">
+            <p className="p-5 text-sm text-(--muted)">
               Memuat sesi kasir…
             </p>
           ) : activeSessionQuery.isError ? (
@@ -768,14 +766,11 @@ export default function CashierSessionsPage() {
                 <div className="min-w-0">
                   <h2
                     id="open-session-title"
-                    className="text-xl font-semibold text-[var(--heading)] sm:text-2xl"
+                    className="text-xl font-semibold text-(--heading) sm:text-2xl"
                   >
                     Buka sesi kasir untuk memulai shift
                   </h2>
-                  <p className="mt-1 text-sm font-medium text-[var(--accent-strong)]">
-                    {currentStoreQuery.data?.name ?? 'Toko saat ini'}
-                  </p>
-                  <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)]">
+                  <p className="mt-2 max-w-2xl text-sm leading-6 text-(--muted)">
                     Catat modal awal kas laci untuk mulai menerima transaksi di
                     terminal POS. Stok bin dikelola otomatis oleh sistem selama
                     sesi berjalan.
@@ -792,7 +787,7 @@ export default function CashierSessionsPage() {
               <Separator className="bg-[var(--border)]" />
               <dl className="grid divide-y divide-[var(--border)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                 <div className="px-5 py-4 sm:px-6">
-                  <dt className="text-xs text-[var(--muted)]">
+                  <dt className="text-xs text-(--muted)">
                     Status Terminal
                   </dt>
                   <dd className="mt-1 text-sm font-semibold text-[var(--status-success)]">
@@ -800,16 +795,16 @@ export default function CashierSessionsPage() {
                   </dd>
                 </div>
                 <div className="px-5 py-4 sm:px-6">
-                  <dt className="text-xs text-[var(--muted)]">Sesi Terakhir</dt>
-                  <dd className="mt-1 text-sm font-medium text-[var(--primary)]">
+                  <dt className="text-xs text-(--muted)">Sesi Terakhir</dt>
+                  <dd className="mt-1 text-sm font-medium text-(--primary)">
                     {lastSessionLabel}
                   </dd>
                 </div>
                 <div className="px-5 py-4 sm:px-6">
-                  <dt className="text-xs text-[var(--muted)]">
+                  <dt className="text-xs text-(--muted)">
                     Selisih Terakhir
                   </dt>
-                  <dd className="mt-1 text-sm font-medium tabular-nums text-[var(--primary)]">
+                  <dd className="mt-1 text-sm font-medium tabular-nums text-(--primary)">
                     {lastSessionDifferenceLabel}
                   </dd>
                 </div>
@@ -831,7 +826,7 @@ export default function CashierSessionsPage() {
                 <Search
                   size={15}
                   aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--muted)"
                 />
                 <Input
                   type="search"
@@ -845,10 +840,10 @@ export default function CashierSessionsPage() {
                       pageIndex: 0,
                     }));
                   }}
-                  className="h-9 rounded-xl border-[var(--border)] pl-9 text-sm"
+                  className="h-9 rounded-xl border-sidebar-border pl-9 text-sm"
                 />
               </label>
-              <fieldset className="flex w-full shrink-0 items-center rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-1 sm:w-auto">
+              <fieldset className="flex w-full shrink-0 items-center rounded-xl border border-sidebar-border bg-[var(--surface-muted)] p-1 sm:w-auto">
                 <legend className="sr-only">Status sesi</legend>
                 {SESSION_STATUS_OPTIONS.map(({ value, label }) => (
                   <label key={value} className="relative flex-1 sm:flex-none">
@@ -866,7 +861,7 @@ export default function CashierSessionsPage() {
                       }}
                       className="peer sr-only"
                     />
-                    <span className="flex min-h-8 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg px-3 text-xs font-medium text-[var(--muted)] transition-colors peer-checked:bg-[var(--card)] peer-checked:text-[var(--heading)] peer-checked:shadow-sm peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent)]">
+                    <span className="flex min-h-8 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg px-3 text-xs font-medium text-(--muted) transition-colors peer-checked:bg-(--card) peer-checked:text-(--heading) peer-checked:shadow-sm peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent)]">
                       {label}
                     </span>
                   </label>
@@ -876,12 +871,12 @@ export default function CashierSessionsPage() {
           }
         >
           {sessionListIsLoading ? (
-            <p className="border-t border-[var(--border)] px-5 py-8 text-center text-sm text-[var(--muted)]">
+            <p className="border-t border-sidebar-border px-5 py-8 text-center text-sm text-(--muted)">
               Memuat sesi kasir...
             </p>
           ) : sessionListIsError ? (
             <div
-              className="flex flex-col items-center gap-3 border-t border-[var(--border)] px-5 py-8 text-center"
+              className="flex flex-col items-center gap-3 border-t border-sidebar-border px-5 py-8 text-center"
               role="alert"
             >
               <p className="text-sm text-[var(--status-danger)]">
@@ -895,8 +890,8 @@ export default function CashierSessionsPage() {
               </AppButton>
             </div>
           ) : sessions.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 border-t border-[var(--border)] px-5 py-8 text-center">
-              <p className="text-sm text-[var(--muted)]">
+            <div className="flex flex-col items-center gap-3 border-t border-sidebar-border px-5 py-8 text-center">
+              <p className="text-sm text-(--muted)">
                 {hasSessionFilters
                   ? isSearchingSessions
                     ? 'Tidak ada sesi yang cocok di halaman ini. Coba halaman lain atau ubah pencarian.'
@@ -911,7 +906,7 @@ export default function CashierSessionsPage() {
             </div>
           ) : (
             <>
-              <div className="border-t border-[var(--border)]">
+              <div className="border-t border-sidebar-border">
                 <DataTable
                   table={sessionsTable}
                   onRowClick={openSessionDetails}
@@ -984,10 +979,10 @@ export default function CashierSessionsPage() {
         size="lg"
       >
         <div className="space-y-2.5 pb-2">
-          <label className="block text-sm font-medium text-[var(--primary)]">
+          <label className="block text-sm font-medium text-(--primary)">
             Modal awal
-            <span className="mt-1.5 flex h-12 items-center overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)] transition focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/20">
-              <span className="pl-3 text-sm text-[var(--muted)]">Rp</span>
+            <span className="mt-1.5 flex h-12 items-center overflow-hidden rounded-xl border border-sidebar-border bg-(--card) transition focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/20">
+              <span className="pl-3 text-sm text-(--muted)">Rp</span>
               <input
                 type="number"
                 min="0"
@@ -995,7 +990,7 @@ export default function CashierSessionsPage() {
                 inputMode="numeric"
                 value={openingCash}
                 onChange={(event) => setOpeningCash(event.target.value)}
-                className="h-full min-w-0 flex-1 bg-transparent px-3 text-right text-base font-semibold tabular-nums text-[var(--primary)] outline-none"
+                className="h-full min-w-0 flex-1 bg-transparent px-3 text-right text-base font-semibold tabular-nums text-(--primary) outline-none"
                 aria-label="Starting cash for the session"
                 placeholder="0"
               />
@@ -1019,7 +1014,7 @@ export default function CashierSessionsPage() {
                   className={`min-h-8 rounded-md border px-3 py-1 text-xs font-medium tabular-nums transition hover:border-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 focus-visible:ring-offset-1 ${
                     isSelected
                       ? 'border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]'
-                      : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)]'
+                      : 'border-sidebar-border bg-(--card) text-(--muted)'
                   }`}
                 >
                   {formatRp(amount)}
@@ -1047,8 +1042,8 @@ export default function CashierSessionsPage() {
                 type="button"
                 onClick={fillOpeningItems}
                 disabled={
-                  productsQuery.isLoading ||
-                  productsQuery.isError ||
+                  availableCashierSessionItem.isLoading ||
+                  availableCashierSessionItem.isError ||
                   selectableItems.length === 0
                 }
                 className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)]/8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 disabled:cursor-not-allowed disabled:opacity-50"
@@ -1058,7 +1053,7 @@ export default function CashierSessionsPage() {
               </button>
             </div>
 
-            {productsQuery.isError && (
+            {availableCashierSessionItem.isError && (
               <div
                 className="flex items-center justify-between gap-3 text-sm text-[var(--status-danger)]"
                 role="alert"
@@ -1069,7 +1064,7 @@ export default function CashierSessionsPage() {
                 </span>
                 <AppButton
                   variant="secondary"
-                  onClick={() => void productsQuery.refetch()}
+                  onClick={() => void availableCashierSessionItem.refetch()}
                 >
                   Retry
                 </AppButton>
@@ -1077,7 +1072,7 @@ export default function CashierSessionsPage() {
             )}
 
             {openingStockRows.length > 0 ? (
-              <div className="overflow-hidden rounded-xl border border-[var(--border)] divide-y divide-[var(--border)]">
+              <div className="overflow-hidden rounded-xl border border-sidebar-border divide-y divide-[var(--border)]">
                 {openingStockRows.map((row) => {
                   const item = availableItems.find(
                     (candidate) => candidate.id === row.itemId,
@@ -1093,7 +1088,7 @@ export default function CashierSessionsPage() {
                   return (
                     <div key={row.id} className="p-2">
                       <div className="grid grid-cols-[minmax(0,1fr)_4.25rem_2rem] items-center gap-1.5">
-                        <div className="min-w-0 rounded-lg border border-[var(--border)]">
+                        <div className="min-w-0 rounded-lg border border-sidebar-border">
                           <AppSelect
                             value={row.itemId}
                             onValueChange={(itemId) =>
@@ -1103,11 +1098,11 @@ export default function CashierSessionsPage() {
                             floating
                             compact
                             placeholder={
-                              productsQuery.isLoading
+                              availableCashierSessionItem.isLoading
                                 ? 'Loading items...'
                                 : 'Choose item / bin...'
                             }
-                            disabled={productsQuery.isLoading}
+                            disabled={availableCashierSessionItem.isLoading}
                             aria-label={`Select item for row ${row.id}`}
                           />
                         </div>
@@ -1130,7 +1125,7 @@ export default function CashierSessionsPage() {
                             )
                           }
                           disabled={!row.itemId}
-                          className="h-11 w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--card)] px-1 text-center text-sm tabular-nums text-[var(--primary)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="h-11 w-full min-w-0 rounded-lg border border-sidebar-border bg-(--card) px-1 text-center text-sm tabular-nums text-(--primary) outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 disabled:cursor-not-allowed disabled:opacity-50"
                           aria-label={
                             item
                               ? `Physical count for ${item.name}`
@@ -1147,13 +1142,13 @@ export default function CashierSessionsPage() {
                               ),
                             )
                           }
-                          className="inline-flex h-9 w-8 items-center justify-center rounded-md text-[var(--muted)] transition hover:bg-[var(--status-danger)]/10 hover:text-[var(--status-danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30"
+                          className="inline-flex h-9 w-8 items-center justify-center rounded-md text-(--muted) transition hover:bg-[var(--status-danger)]/10 hover:text-[var(--status-danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30"
                         >
                           <Trash2 size={15} aria-hidden="true" />
                         </button>
                       </div>
                       {item && (
-                        <dl className="mt-1 flex flex-wrap gap-x-3 px-1 text-[10px] leading-4 text-[var(--muted)] tabular-nums">
+                        <dl className="mt-1 flex flex-wrap gap-x-3 px-1 text-[10px] leading-4 text-(--muted) tabular-nums">
                           <div className="flex gap-1">
                             <dt>Total Stok:</dt>
                             <dd>
@@ -1166,7 +1161,7 @@ export default function CashierSessionsPage() {
                               {reservedQuantity} {unit}
                             </dd>
                           </div>
-                          <div className="flex gap-1 font-medium text-[var(--accent)]">
+                          <div className="flex gap-1 font-medium text-(--accent)">
                             <dt>Stok Aktual:</dt>
                             <dd>
                               {availableQuantity} {unit}
@@ -1178,9 +1173,9 @@ export default function CashierSessionsPage() {
                   );
                 })}
               </div>
-            ) : productsQuery.isError ? null : (
-              <p className="py-2 text-center text-xs text-[var(--muted)]">
-                {productsQuery.isLoading
+            ) : availableCashierSessionItem.isError ? null : (
+              <p className="py-2 text-center text-xs text-(--muted)">
+                {availableCashierSessionItem.isLoading
                   ? 'Loading stock items...'
                   : availableItems.length === 0
                     ? 'No stock-managed items available to count.'
@@ -1192,22 +1187,22 @@ export default function CashierSessionsPage() {
               type="button"
               onClick={addOpeningRow}
               disabled={
-                productsQuery.isLoading ||
-                productsQuery.isError ||
+                availableCashierSessionItem.isLoading ||
+                availableCashierSessionItem.isError ||
                 selectableItems.length === 0
               }
-              className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-medium text-[var(--primary)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-sidebar-border bg-(--card) px-3 py-1.5 text-xs font-medium text-(--primary) transition hover:border-[var(--accent)] hover:text-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus size={14} aria-hidden="true" />
               Tambah baris item
             </button>
-            <p className="text-xs text-[var(--muted)]">
+            <p className="text-xs text-(--muted)">
               {openingStockRows.filter((row) => row.itemId).length} item pembuka
             </p>
           </section>
 
-          <div className="sticky bottom-0 z-10 -mx-5 -mb-4 space-y-3 border-t border-[var(--border)] bg-[var(--card)] px-5 pb-4 pt-3">
-            <p className="text-xs text-[var(--muted)]">
+          <div className="sticky bottom-0 z-10 -mx-5 -mb-4 space-y-3 border-t border-sidebar-border bg-(--card) px-5 pb-4 pt-3">
+            <p className="text-xs text-(--muted)">
               Kasir: {user?.username ?? '—'}
             </p>
             <div className="flex justify-end gap-2">

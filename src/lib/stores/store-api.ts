@@ -7,6 +7,9 @@ import type {
   EditStoreMemberDto,
   MyStoreResponse,
   StoreMemberListResponse,
+  StoreSettings,
+  StoreSettingsMutationDto,
+  UpdateStoreDto,
 } from './store-types';
 
 export const StoreApi = {
@@ -22,6 +25,19 @@ export const StoreApi = {
     Api.get<ApiStore>(`/api/v1/store/${encodeURIComponent(id)}`).then(
       (response) => response.data,
     ),
+  update: (id: string, body: UpdateStoreDto) =>
+    Api.patch<ApiStore>(`/api/v1/store/${encodeURIComponent(id)}`, body).then(
+      (response) => response.data,
+    ),
+  getSettings: (storeId: string) =>
+    Api.get<StoreSettings>(
+      `/api/v1/store/${encodeURIComponent(storeId)}/store-settings`,
+    ).then((response) => response.data),
+  updateSettings: (storeId: string, body: StoreSettingsMutationDto) =>
+    Api.patch<StoreSettings>(
+      `/api/v1/store/${encodeURIComponent(storeId)}/store-settings`,
+      body,
+    ).then((response) => response.data),
   members: (storeId: string) =>
     Api.get<StoreMemberListResponse>(
       `/api/v1/store/${encodeURIComponent(storeId)}/members`,
@@ -31,11 +47,7 @@ export const StoreApi = {
       `/api/v1/store/${encodeURIComponent(storeId)}/assign`,
       body,
     ).then((response) => response.data),
-  editMember: (
-    storeId: string,
-    memberId: string,
-    body: EditStoreMemberDto,
-  ) =>
+  editMember: (storeId: string, memberId: string, body: EditStoreMemberDto) =>
     Api.patch<void>(
       `/api/v1/store/${encodeURIComponent(storeId)}/members/${encodeURIComponent(memberId)}`,
       body,

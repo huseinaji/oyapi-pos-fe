@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 
 type AppSelectOption = {
@@ -10,6 +11,7 @@ type AppSelectOption = {
 };
 
 type AppSelectProps = {
+  id?: string;
   value: string;
   valueLabel?: string;
   onValueChange: (value: string) => void;
@@ -23,6 +25,7 @@ type AppSelectProps = {
 };
 
 export function AppSelect({
+  id,
   value,
   valueLabel,
   onValueChange,
@@ -61,27 +64,34 @@ export function AppSelect({
     return () => document.removeEventListener('pointerdown', handlePointerDown);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open || !floating) return;
 
     const updatePosition = () => {
       const trigger = triggerRef.current;
-      if (!trigger) return;
+      const listbox = listboxRef.current;
+      if (!trigger || !listbox) return;
       const rect = trigger.getBoundingClientRect();
-      const availableBelow = window.innerHeight - rect.bottom - 8;
-      const availableAbove = rect.top - 8;
-      const opensAbove =
-        availableBelow < 180 && availableAbove > availableBelow;
-      const maxHeight = Math.max(
-        80,
-        Math.min(256, opensAbove ? availableAbove : availableBelow),
+      const gap = 6;
+      const viewportPadding = 8;
+      const availableBelow = Math.max(
+        0,
+        window.innerHeight - rect.bottom - gap - viewportPadding,
       );
+      const availableAbove = Math.max(0, rect.top - gap - viewportPadding);
+      const desiredHeight = Math.min(listbox.scrollHeight, 256);
+      const opensAbove =
+        desiredHeight > availableBelow && availableAbove > availableBelow;
+      const maxHeight = Math.min(
+        256,
+        opensAbove ? availableAbove : availableBelow,
+      );
+      const menuHeight = Math.min(desiredHeight, maxHeight);
       const width = Math.min(rect.width, window.innerWidth - 16);
+      const top = opensAbove ? rect.top - menuHeight - gap : rect.bottom + gap;
 
       setMenuPosition({
-        top: opensAbove
-          ? Math.max(8, rect.top - maxHeight - 6)
-          : Math.min(rect.bottom + 6, window.innerHeight - maxHeight - 8),
+        top,
         left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
         width,
         maxHeight,
@@ -118,7 +128,7 @@ export function AppSelect({
             }
           : undefined
       }
-      className={`${floating ? 'fixed' : 'absolute left-0 top-[calc(100%+6px)]'} z-[70] max-h-64 w-full overflow-auto rounded-[14px] border border-[var(--accent)]/35 bg-[var(--card)] p-1.5 shadow-[0_0_24px_rgba(0,0,0,0.2),0_0_18px_rgba(88,166,255,0.12)]`}
+      className={`${floating ? 'fixed' : 'absolute left-0 top-[calc(100%+6px)]'} z-[70] overflow-auto rounded-[14px] border border-[var(--accent)]/35 bg-[var(--card)] p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.18)]`}
     >
       {options.map((option) => {
         const isSelected = option.value === value;
@@ -143,42 +153,29 @@ export function AppSelect({
       })}
     </div>
   );
+  const floatingContainer =
+    floating && typeof document !== 'undefined'
+      ? (triggerRef.current?.closest('[data-slot="drawer-viewport"]') ??
+        document.body)
+      : null;
+  const renderedListbox =
+    listbox && floatingContainer
+      ? createPortal(listbox, floatingContainer)
+      : listbox;
 
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       <button
+        id={id}
         ref={triggerRef}
         type="button"
+        role="combobox"
         disabled={disabled}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
-        onClick={() => {
-          if (!open && floating) {
-            const rect = triggerRef.current?.getBoundingClientRect();
-            if (rect) {
-              const maxHeight = Math.max(
-                80,
-                Math.min(256, window.innerHeight - rect.bottom - 8),
-              );
-              const width = Math.min(rect.width, window.innerWidth - 16);
-              setMenuPosition({
-                top: Math.min(
-                  rect.bottom + 6,
-                  window.innerHeight - maxHeight - 8,
-                ),
-                left: Math.max(
-                  8,
-                  Math.min(rect.left, window.innerWidth - width - 8),
-                ),
-                width,
-                maxHeight,
-              });
-            }
-          }
-          setOpen((current) => !current);
-        }}
+        onClick={() => setOpen((current) => !current)}
         className={`flex w-full items-center justify-between gap-3 rounded-[12px] border-0 bg-[var(--surface-muted)] text-left text-sm outline-none transition focus:ring-2 focus:ring-[var(--accent)]/20 disabled:cursor-not-allowed disabled:opacity-50 ${
           compact ? 'min-h-11 px-3 py-2' : 'px-4 py-3'
         }`}
@@ -198,7 +195,7 @@ export function AppSelect({
         />
       </button>
 
-      {listbox}
+      {renderedListbox}
     </div>
   );
 }

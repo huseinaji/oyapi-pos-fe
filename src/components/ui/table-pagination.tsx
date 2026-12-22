@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import type { Table as TanStackTable } from '@tanstack/react-table';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,15 +7,7 @@ import {
   PaginationEllipsis,
   PaginationItem,
 } from '@/components/ui/pagination';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { AppSelect } from '@/components/ui/app-select';
 
 type TablePaginationBaseProps = {
   hideWhenSinglePage?: boolean;
@@ -99,7 +90,6 @@ export function TablePagination<TData>({
   itemLabel = 'row',
   itemLabelPlural = `${itemLabel}s`,
 }: TablePaginationProps<TData>) {
-  const pageSizeId = useId();
   const tablePagination = table?.getState().pagination;
   const pageIndex = pagination?.pageIndex ?? tablePagination?.pageIndex ?? 0;
   const pageSize = pagination?.pageSize ?? tablePagination?.pageSize ?? 10;
@@ -177,42 +167,23 @@ export function TablePagination<TData>({
       <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-start sm:gap-4">
         {!hidePageSizeSelector && (
           <div className="flex items-center gap-2">
-            <label
-              htmlFor={pageSizeId}
-              className="whitespace-nowrap text-sm text-[var(--muted)]"
-            >
+            <span className="whitespace-nowrap text-sm text-[var(--muted)]">
               Show
-            </label>
+            </span>
 
-            <Select
-              items={pageSizeOptions.map((size) => ({
-                label: String(size),
-                value: String(size),
-              }))}
+            <AppSelect
               value={String(pageSize)}
-              onValueChange={(value) => {
-                if (value) changePageSize(Number(value));
-              }}
-            >
-              <SelectTrigger
-                id={pageSizeId}
-                className="h-9 min-w-16 border-[var(--border)] bg-[var(--card)]"
-                aria-label="Rows per page"
-                disabled={!onPageSizeChange && !table}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="p-1">
-                <SelectGroup>
-                  <SelectLabel>Row per page</SelectLabel>
-                  {pageSizeOptions.map((size) => (
-                    <SelectItem key={size} value={String(size)}>
-                      {size}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+              onValueChange={(value) => changePageSize(Number(value))}
+              options={pageSizeOptions.map((size) => ({
+                value: String(size),
+                label: String(size),
+              }))}
+              className="w-20 [&>button]:h-9 [&>button]:min-h-0 [&>button]:rounded-[10px] [&>button]:border [&>button]:border-[var(--border)] [&>button]:bg-[var(--card)] [&>button]:px-3 [&>button]:py-1.5 [&>button]:hover:border-[var(--accent)]/50 [&>button]:hover:bg-[var(--surface-muted)]"
+              compact
+              floating
+              aria-label="Rows per page"
+              disabled={!onPageSizeChange && !table}
+            />
           </div>
         )}
 

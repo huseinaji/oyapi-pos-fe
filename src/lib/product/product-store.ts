@@ -23,6 +23,8 @@ export const productQueryKeys = {
     [...productQueryKeys.all, 'sellable-items', storeId] as const,
   list: (storeId?: string, filters: ItemFilters = {}) =>
     [...productQueryKeys.all, 'list', storeId, filters] as const,
+  availableCashierSession: (storeId?: string, filters: ItemFilters = {}) =>
+    [...productQueryKeys.all, 'available-cashier-session', storeId, filters] as const,
   pages: (storeId?: string) =>
     [...productQueryKeys.all, 'page', storeId] as const,
   page: (
@@ -52,6 +54,15 @@ export function useProductsQuery(filters: ItemFilters = {}) {
     queryFn: () => productsApi.list(storeId!, filters),
     enabled: Boolean(storeId),
   });
+}
+
+export function useAvailableCashierSessionItemQuery() {
+  const storeId = useMeQuery().data?.store?.storeId;
+  return useQuery({
+    queryKey: productQueryKeys.availableCashierSession(storeId),
+    queryFn: () => productsApi.availableCashierSessionItem(storeId!),
+    enabled: Boolean(storeId),
+  })
 }
 
 export function useProductsPageQuery(

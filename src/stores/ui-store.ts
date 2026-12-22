@@ -39,10 +39,7 @@ const store = createStore<UIState>({
   initializeTheme: () => {
     if (typeof document === 'undefined') return;
     const saved = localStorage.getItem('pos-theme') as 'light' | 'dark' | null;
-    const prefersDark = window.matchMedia(
-      '(prefers-color-scheme: dark)',
-    ).matches;
-    const theme = saved ?? (prefersDark ? 'dark' : 'light');
+    const theme = saved ?? 'light';
     document.documentElement.classList.toggle('dark', theme === 'dark');
     store.setState({ theme });
   },

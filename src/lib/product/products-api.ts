@@ -37,6 +37,10 @@ export const productsApi = {
       }).then((result) => result.data),
     );
   },
+  availableCashierSessionItem: (storeId: string) =>
+    Api.get<ApiItem[]>(
+      `${storeItemsPath(storeId)}/available-cashier-session-item`,
+    ).then((response) => response.data),
   create: (storeId: string, body: CreateItemDto) =>
     Api.post<ApiItem>(storeItemsPath(storeId), body).then(
       (response) => response.data,

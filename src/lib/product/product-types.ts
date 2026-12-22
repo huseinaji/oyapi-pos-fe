@@ -1,4 +1,5 @@
 import type { ItemFilterParams } from '@/types/api';
+import type { CreatorApiType } from '../utils/types';
 
 // ---------------------------------------------------------------------------
 // Item (Product)
@@ -44,6 +45,7 @@ export type ApiItem = {
   sellingPrice: number;
   isMaintainStock: boolean;
   createdBy: string | null;
+  creator: CreatorApiType,
   createdAt: string;
   updatedAt: string;
   bin: ApiItemBin | null;

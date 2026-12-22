@@ -103,6 +103,7 @@ export type ChangePasswordDto = {
 /** GET /api/v1/store/{storeId}/items query params */
 export type ItemFilterParams = {
   name?: string;
+  q?: string;
   type?: string;
   uom?: string;
   basePrice?: number;

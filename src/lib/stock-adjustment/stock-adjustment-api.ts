@@ -10,10 +10,10 @@ function stockAdjustmentPath(storeId: string) {
 }
 
 export const stockAdjustmentApi = {
-  list: (storeId: string) =>
-    Api.get<StockAdjustmentListResponse>(stockAdjustmentPath(storeId)).then(
-      (response) => response.data,
-    ),
+  list: (storeId: string, q?: string) =>
+    Api.get<StockAdjustmentListResponse>(stockAdjustmentPath(storeId), {
+      params: q ? { q } : undefined,
+    }).then((response) => response.data),
   create: (storeId: string, body: CreateStockAdjustmentDto) =>
     Api.post<StockAdjustment>(stockAdjustmentPath(storeId), body).then(
       (response) => response.data,

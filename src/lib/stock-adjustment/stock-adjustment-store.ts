@@ -5,16 +5,21 @@ import type { CreateStockAdjustmentDto } from './stock-adjustment-types';
 
 export const stockAdjustmentQueryKeys = {
   all: ['stock-adjustments'] as const,
-  list: (storeId?: string) =>
-    [...stockAdjustmentQueryKeys.all, 'list', storeId] as const,
+  list: (storeId?: string, q?: string) =>
+    [
+      ...stockAdjustmentQueryKeys.all,
+      'list',
+      storeId,
+      ...(q ? [q] : []),
+    ] as const,
 };
 
-export function useStockAdjustmentsQuery() {
+export function useStockAdjustmentsQuery(q?: string) {
   const storeId = useMeQuery().data?.store?.storeId;
 
   return useQuery({
-    queryKey: stockAdjustmentQueryKeys.list(storeId),
-    queryFn: () => stockAdjustmentApi.list(storeId!),
+    queryKey: stockAdjustmentQueryKeys.list(storeId, q),
+    queryFn: () => stockAdjustmentApi.list(storeId!, q),
     enabled: Boolean(storeId),
   });
 }

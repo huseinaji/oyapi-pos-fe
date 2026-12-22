@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Plus, RefreshCw, Tag, Trash2 } from 'lucide-react';
+import { Plus, RefreshCw, Search, Tag, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { TablePagination } from '@/components/ui/table-pagination';
 import { AppButton } from '@/components/ui/app-button';
@@ -23,10 +23,26 @@ import {
 } from '@/components/ui/table';
 
 export default function ItemCategoriesPage() {
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
+
+  useEffect(() => {
+    setPagination((current) => ({ ...current, pageIndex: 0 }));
+  }, [search]);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 300);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [search]);
+
   const categoriesQuery = useItemCategoriesPageQuery(
     pagination.pageIndex + 1,
     pagination.pageSize,
+    debouncedSearch.trim(),
   );
   const createMutation = useCreateItemCategoryMutation();
   const deleteMutation = useDeleteItemCategoryMutation();
@@ -106,6 +122,20 @@ export default function ItemCategoriesPage() {
         description="Manage the categories assigned to store items."
         flush
       >
+        <div className="px-5 pb-4">
+          <label className="flex h-10 min-w-0 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15 sm:max-w-xs">
+            <Search size={16} className="shrink-0 text-[var(--muted)]" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari kategori..."
+              aria-label="Cari kategori item"
+              className="w-full min-w-0 bg-transparent outline-none placeholder:text-[var(--muted)]"
+            />
+          </label>
+        </div>
+
         {categoriesQuery.isLoading ? (
           <p className="border-t border-[var(--border)] px-5 py-8 text-center text-sm text-[var(--muted)]">
             Loading categories...
@@ -126,11 +156,17 @@ export default function ItemCategoriesPage() {
         ) : categories.length === 0 ? (
           <div className="flex flex-col items-center gap-3 border-t border-[var(--border)] px-5 py-10 text-center">
             <Tag size={26} className="text-[var(--muted)]" />
-            <p className="font-medium">No item categories yet</p>
-            <AppButton onClick={() => setCreateOpen(true)}>
-              <Plus size={14} />
-              <span className="ml-2">Add category</span>
-            </AppButton>
+            <p className="font-medium">
+              {search.trim()
+                ? 'Kategori tidak ditemukan'
+                : 'No item categories yet'}
+            </p>
+            {!search.trim() && (
+              <AppButton onClick={() => setCreateOpen(true)}>
+                <Plus size={14} />
+                <span className="ml-2">Add category</span>
+              </AppButton>
+            )}
           </div>
         ) : (
           <div className="border-t border-[var(--border)]">

@@ -1,6 +1,65 @@
 import { expect, test } from '@playwright/test';
 import { installApiMocks, TEST_ITEMS } from './fixtures';
 
+test('searches stock adjustments through the API query parameter', async ({
+  page,
+}) => {
+  await installApiMocks(page, { authenticated: true });
+
+  let searchQuery: string | null = null;
+  await page.route(
+    '**/api/v1/store/test-store/stock-adjustment**',
+    async (route) => {
+      const requestUrl = new URL(route.request().url());
+      searchQuery = requestUrl.searchParams.get('q');
+
+      const rows =
+        searchQuery === 'gula pasir'
+          ? [
+              {
+                id: 'adjustment-search',
+                storeId: 'test-store',
+                type: 'receive',
+                remarks: 'Stock opname',
+                createdAt: '2026-11-23T10:45:00.000Z',
+                updatedAt: '2026-11-23T10:50:00.000Z',
+                items: [
+                  {
+                    id: 'adjustment-search-item',
+                    itemId: 'item-sugar',
+                    qty: 5,
+                    items: {
+                      name: 'gula pasir',
+                      description: 'Gula',
+                      uom: 'kg',
+                    },
+                  },
+                ],
+              },
+            ]
+          : [];
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ count: rows.length, rows }),
+      });
+    },
+  );
+
+  await page.goto('/stock-adjustment');
+  await page
+    .getByRole('searchbox', { name: 'Cari stock adjustment' })
+    .fill('gula pasir');
+
+  await expect.poll(() => searchQuery).toBe('gula pasir');
+  await expect(
+    page.locator('table:visible').getByText('adjustment-search', {
+      exact: true,
+    }),
+  ).toBeVisible();
+});
+
 test('shows stock adjustment details in sections and timeline', async ({
   page,
 }) => {

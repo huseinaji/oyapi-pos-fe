@@ -11,9 +11,9 @@ function categoriesPath(storeId: string): string {
 }
 
 export const itemCategoriesApi = {
-  listPage: (storeId: string, page: number, limit: number) =>
+  listPage: (storeId: string, page: number, limit: number, q?: string) =>
     Api.get<StoreItemCategoryListResponse>(categoriesPath(storeId), {
-      params: { page, limit },
+      params: { page, limit, ...(q ? { q } : {}) },
     }).then((response) => response.data),
   list: (storeId: string) =>
     fetchAllPages((page, limit) =>

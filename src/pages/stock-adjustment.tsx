@@ -73,7 +73,9 @@ function isAdjustmentFilter(
 }
 
 export default function StockAdjustmentPage() {
-  const adjustmentsQuery = useStockAdjustmentsQuery();
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const adjustmentsQuery = useStockAdjustmentsQuery(debouncedSearch.trim());
   const productsQuery = useProductsQuery();
   const createMutation = useCreateStockAdjustmentMutation();
   const adjustments = adjustmentsQuery.data?.rows ?? [];
@@ -92,7 +94,6 @@ export default function StockAdjustmentPage() {
   const [remarks, setRemarks] = useState('');
   const [draftLines, setDraftLines] = useState<DraftLine[]>([]);
   const [confirming, setConfirming] = useState(false);
-  const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | StockAdjustmentType>(
     'all',
   );
@@ -104,9 +105,15 @@ export default function StockAdjustmentPage() {
     setPagination((current) => ({ ...current, pageIndex: 0 }));
   }, [search, typeFilter]);
 
-  const filteredAdjustments = useMemo(() => {
-    const normalizedSearch = search.trim().toLocaleLowerCase('id-ID');
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 300);
 
+    return () => window.clearTimeout(timeoutId);
+  }, [search]);
+
+  const filteredAdjustments = useMemo(() => {
     return [...adjustments]
       .sort(
         (left, right) =>
@@ -114,26 +121,11 @@ export default function StockAdjustmentPage() {
           new Date(left.createdAt).getTime(),
       )
       .filter((adjustment) => {
-        if (typeFilter !== 'all' && adjustment.type !== typeFilter) {
-          return false;
-        }
-
-        if (!normalizedSearch) return true;
-
-        const searchableText = [
-          adjustment.id,
-          adjustment.remarks ?? '',
-          ...adjustment.items.flatMap((item) => [
-            item.itemId,
-            item.items?.name ?? '',
-          ]),
-        ]
-          .join(' ')
-          .toLocaleLowerCase('id-ID');
-
-        return searchableText.includes(normalizedSearch);
+        return typeFilter === 'all' || adjustment.type === typeFilter;
       });
-  }, [adjustments, search, typeFilter]);
+  }, [adjustments, typeFilter]);
+  const hasNoMatchingAdjustments =
+    search.trim().length > 0 || typeFilter !== 'all' || adjustments.length > 0;
 
   const columns = useMemo<ColumnDef<StockAdjustment>[]>(
     () => [
@@ -482,16 +474,16 @@ export default function StockAdjustmentPage() {
               className="mx-auto text-[var(--accent)]"
             />
             <p className="mt-3 font-semibold text-[var(--primary)]">
-              {adjustments.length === 0
-                ? 'Belum ada stock adjustment'
-                : 'Adjustment tidak ditemukan'}
+              {hasNoMatchingAdjustments
+                ? 'Adjustment tidak ditemukan'
+                : 'Belum ada stock adjustment'}
             </p>
             <p className="mx-auto mt-1 max-w-[52ch] text-sm text-[var(--muted)]">
-              {adjustments.length === 0
-                ? 'Buat catatan pertama untuk merekam koreksi stok di toko ini.'
-                : 'Coba kata kunci lain atau ubah filter tipe.'}
+              {hasNoMatchingAdjustments
+                ? 'Coba kata kunci lain atau ubah filter tipe.'
+                : 'Buat catatan pertama untuk merekam koreksi stok di toko ini.'}
             </p>
-            {adjustments.length === 0 && (
+            {!hasNoMatchingAdjustments && (
               <div className="mt-5">
                 <AppButton onClick={openCreateDialog}>
                   <Plus size={15} aria-hidden="true" />

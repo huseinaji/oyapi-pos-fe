@@ -9,8 +9,18 @@ import type {
 export const itemCategoryQueryKeys = {
   all: ['item-categories'] as const,
   list: (storeId?: string) => [...itemCategoryQueryKeys.all, storeId] as const,
-  page: (storeId: string | undefined, page: number, limit: number) =>
-    [...itemCategoryQueryKeys.list(storeId), page, limit] as const,
+  page: (
+    storeId: string | undefined,
+    page: number,
+    limit: number,
+    q?: string,
+  ) =>
+    [
+      ...itemCategoryQueryKeys.list(storeId),
+      page,
+      limit,
+      ...(q ? [q] : []),
+    ] as const,
 };
 
 export function useItemCategoriesQuery() {
@@ -22,11 +32,15 @@ export function useItemCategoriesQuery() {
   });
 }
 
-export function useItemCategoriesPageQuery(page: number, limit: number) {
+export function useItemCategoriesPageQuery(
+  page: number,
+  limit: number,
+  q?: string,
+) {
   const storeId = useMeQuery().data?.store?.storeId;
   return useQuery({
-    queryKey: itemCategoryQueryKeys.page(storeId, page, limit),
-    queryFn: () => itemCategoriesApi.listPage(storeId!, page, limit),
+    queryKey: itemCategoryQueryKeys.page(storeId, page, limit, q),
+    queryFn: () => itemCategoriesApi.listPage(storeId!, page, limit, q),
     enabled: Boolean(storeId),
   });
 }

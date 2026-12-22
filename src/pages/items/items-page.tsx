@@ -141,17 +141,27 @@ function extractApiError(err: unknown): string {
 export default function ProductsPage() {
   const isMobile = useIsMobile();
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedType, setSelectedType] = useState<'all' | ItemType>('all');
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: 10,
   });
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setDebouncedQuery(query);
+    }, 300);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [query]);
+
   const productsQuery = useProductsPageQuery(
     pagination.pageIndex + 1,
     pagination.pageSize,
     {
-      ...(query.trim() ? { name: query.trim() } : {}),
+      ...(debouncedQuery.trim() ? { q: debouncedQuery.trim() } : {}),
       ...(selectedCategory !== 'All' ? { categoryId: selectedCategory } : {}),
       ...(selectedType !== 'all' ? { type: selectedType } : {}),
     },

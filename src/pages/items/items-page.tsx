@@ -642,8 +642,8 @@ export default function ProductsPage() {
         }
       >
         <div className="flex flex-col gap-3 px-5 pb-4">
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <label className="flex h-10 min-w-0 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <label className="flex h-10 min-w-0 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15 sm:flex-1">
               <Search size={16} className="shrink-0 text-[var(--muted)]" />
               <input
                 value={query}
@@ -674,7 +674,7 @@ export default function ProductsPage() {
               <SelectTrigger
                 size="lg"
                 aria-label="Filter by item type"
-                className="w-full border-[var(--border)] bg-[var(--card)] px-3 text-[var(--primary)] transition-colors dark:bg-[var(--card)] hover:border-[var(--accent)] hover:bg-[var(--card)] hover:text-[var(--accent)] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 active:scale-[0.99] active:bg-[var(--card)] data-[popup-open]:border-[var(--accent)] data-[popup-open]:bg-[var(--card)] data-[popup-open]:ring-2 data-[popup-open]:ring-[var(--accent)]/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-44"
+                className="w-full border-[var(--border)] bg-[var(--card)] px-3 text-[var(--primary)] transition-colors dark:bg-[var(--card)] hover:border-[var(--accent)] hover:bg-[var(--card)] hover:text-[var(--accent)] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 active:scale-[0.99] active:bg-[var(--card)] data-[popup-open]:border-[var(--accent)] data-[popup-open]:bg-[var(--card)] data-[popup-open]:ring-2 data-[popup-open]:ring-[var(--accent)]/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-44 sm:shrink-0"
               >
                 <SelectValue>
                   {selectedType === 'all'

@@ -123,7 +123,7 @@ export default function ItemCategoriesPage() {
         flush
       >
         <div className="px-5 pb-4">
-          <label className="flex h-10 min-w-0 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15 sm:max-w-xs">
+          <label className="flex h-10 min-w-0 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15">
             <Search size={16} className="shrink-0 text-[var(--muted)]" />
             <input
               type="search"

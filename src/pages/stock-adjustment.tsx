@@ -4,7 +4,6 @@ import {
   ArrowUpFromLine,
   ClipboardList,
   Plus,
-  RefreshCw,
   Search,
   Trash2,
 } from 'lucide-react';
@@ -393,53 +392,37 @@ export default function StockAdjustmentPage() {
         }
         flush
       >
-        <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <label className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
-              <Search
-                size={16}
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
-              />
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Cari barang atau catatan"
-                aria-label="Cari stock adjustment"
-                className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--card)] py-2.5 pl-9 pr-3 text-sm text-[var(--primary)] outline-none placeholder:text-[var(--card-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
-              />
-            </label>
-            <AppSelect
-              value={typeFilter}
-              onValueChange={(value) => {
-                if (isAdjustmentFilter(value)) setTypeFilter(value);
-              }}
-              options={[
-                { value: 'all', label: 'Semua tipe' },
-                { value: 'receive', label: 'Stock masuk' },
-                { value: 'issue', label: 'Stock keluar' },
-              ]}
-              className="w-full sm:w-40 [&>button]:h-10 [&>button]:min-h-0 [&>button]:rounded-[10px] [&>button]:border [&>button]:border-[var(--border)] [&>button]:bg-[var(--card)]"
-              compact
-              floating
-              aria-label="Filter tipe adjustment"
+        <div className="flex flex-col gap-2 px-5 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <label className="relative min-w-0 flex-1">
+            <Search
+              size={16}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
             />
-            <button
-              type="button"
-              onClick={() => void adjustmentsQuery.refetch()}
-              disabled={adjustmentsQuery.isFetching}
-              aria-label="Muat ulang daftar"
-              title="Muat ulang daftar"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center self-end rounded-[10px] border border-[var(--border)] text-[var(--muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto"
-            >
-              <RefreshCw
-                size={16}
-                aria-hidden="true"
-                className={adjustmentsQuery.isFetching ? 'animate-spin' : ''}
-              />
-            </button>
-          </div>
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Cari barang atau catatan"
+              aria-label="Cari stock adjustment"
+              className="h-10 w-full rounded-xl border border-[var(--border)] bg-[var(--card)] pl-9 pr-3 text-sm text-[var(--primary)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
+            />
+          </label>
+          <AppSelect
+            value={typeFilter}
+            onValueChange={(value) => {
+              if (isAdjustmentFilter(value)) setTypeFilter(value);
+            }}
+            options={[
+              { value: 'all', label: 'Semua tipe' },
+              { value: 'receive', label: 'Stock masuk' },
+              { value: 'issue', label: 'Stock keluar' },
+            ]}
+            className="w-full sm:w-44 sm:shrink-0 [&>button]:h-10 [&>button]:min-h-0 [&>button]:rounded-xl [&>button]:border [&>button]:border-[var(--border)] [&>button]:bg-[var(--card)]"
+            compact
+            floating
+            aria-label="Filter tipe adjustment"
+          />
         </div>
 
         {adjustmentsQuery.isError ? (
@@ -635,7 +618,6 @@ export default function StockAdjustmentPage() {
               >
                 {createMutation.isPending ? (
                   <>
-                    <RefreshCw size={14} className="animate-spin" />
                     <span className="ml-2">Menyimpan…</span>
                   </>
                 ) : (

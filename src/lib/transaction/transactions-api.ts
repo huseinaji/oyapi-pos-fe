@@ -4,6 +4,7 @@ import type {
   SalesInvoiceFilters,
   SalesInvoiceListResponse,
   SalesInvoicePageParams,
+  UpdateSalesInvoiceDto,
 } from '@/lib/transaction/transaction-types';
 import { Api } from '../api';
 import { fetchAllPages } from '../api/pagination';
@@ -38,6 +39,11 @@ export const transactionsApi = {
   getById: (storeId: string, id: string) =>
     Api.get<SalesInvoice>(
       `${invoicePath(storeId)}/${encodeURIComponent(id)}`,
+    ).then((response) => response.data),
+  update: (storeId: string, id: string, body: UpdateSalesInvoiceDto) =>
+    Api.patch<void>(
+      `${invoicePath(storeId)}/${encodeURIComponent(id)}`,
+      body,
     ).then((response) => response.data),
   create: (storeId: string, body: CreatePOSTransactionDto) =>
     Api.post<SalesInvoice>(

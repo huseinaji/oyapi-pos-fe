@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Search,
-  Eye,
   Trash2,
   CreditCard,
   QrCode,
@@ -49,7 +48,7 @@ import type { SalesInvoiceDateFilters } from '@/lib/transaction/transaction-type
 import type { Transaction } from '@/lib/transaction/transaction-types';
 import { Link } from 'react-router';
 import { useMeQuery } from '@/lib/auth/auth-store';
-import { useCashierSessionsQuery } from '@/lib/cashier-sessions/cashier-sessions-store';
+import { useCashierCurrentSessionQuery } from '@/lib/cashier-sessions/cashier-sessions-store';
 import {
   useCompleteTransactionMutation,
   useDeleteTransactionMutation,
@@ -67,12 +66,10 @@ const datePresets: { id: DatePreset; label: string }[] = [
 
 export default function TransactionsPage() {
   const { data: currentUser } = useMeQuery();
-  const cashierSessionsQuery = useCashierSessionsQuery(
+  const currentSessionQuery = useCashierCurrentSessionQuery(
     currentUser?.store?.storeId,
   );
-  const hasActivePosSession = Boolean(
-    cashierSessionsQuery.data?.some((session) => session.status === 'OPEN'),
-  );
+  const hasActivePosSession = currentSessionQuery.data?.status === 'OPEN';
   const navigate = useNavigate();
 
   const [filters, setFilters] = useState<TransactionFilters>(
@@ -301,11 +298,6 @@ export default function TransactionsPage() {
             <RowActions
               label={`Actions for ${row.original.invoice}`}
               actions={[
-                {
-                  label: 'View',
-                  icon: Eye,
-                  href: `/transactions/${row.original.id}`,
-                },
                 ...(row.original.status === 'pending'
                   ? [
                       {
@@ -472,7 +464,7 @@ export default function TransactionsPage() {
         title="Transactions"
         description={`${summary.count} matching orders on this page · ${formatRp(summary.total)} page revenue`}
         action={
-          hasActivePosSession && !cashierSessionsQuery.isError ? (
+          hasActivePosSession && !currentSessionQuery.isError ? (
             <Link to="/pos">
               <AppButton variant="inverted">
                 <ReceiptText size={14} />
@@ -483,65 +475,44 @@ export default function TransactionsPage() {
         }
       />
 
-      <div className="grid grid-cols-3 gap-3 sm:grid-cols-3">
-        <SummaryTile label="Orders on page" value={String(summary.count)} />
-        <SummaryTile
-          label="Page revenue"
-          value={formatRp(summary.total)}
-          accent
-        />
-        <SummaryTile
-          label="Pending on page"
-          value={String(summary.pending)}
-          warning={summary.pending > 0}
-        />
-        {}
-        <SummaryTile
-          label="Qris on page"
-          value={String(summary.qris)}
-          warning={summary.qris > 0}
-          accent
-        />
-        <SummaryTile
-          label="Cash on page"
-          value={String(summary.cash)}
-          warning={summary.cash > 0}
-          accent
-        />
-      </div>
+      <SectionCard title="Transaction log" flush>
+        <div className="flex flex-col gap-3 px-5 pb-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+            <label className="flex h-10 min-w-0 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15">
+              <Search size={16} className="text-[var(--muted)]" />
+              <input
+                value={filters.query}
+                onChange={(e) => updateFilter('query', e.target.value)}
+                placeholder="Search invoice, customer, or cashier…"
+                className="w-full min-w-0 bg-transparent outline-none placeholder:text-[var(--muted)]"
+              />
+            </label>
 
-      <SectionCard title="Transaction log">
-        <label className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-sm">
-          <Search size={16} className="text-[var(--muted)]" />
-          <input
-            value={filters.query}
-            onChange={(e) => updateFilter('query', e.target.value)}
-            placeholder="Search invoice, customer, or cashier…"
-            className="w-full bg-transparent outline-none"
-          />
-        </label>
-
-        <div className="mt-4 rounded-[12px] border border-[var(--border)] bg-[var(--surface-muted)]/40">
-          <button
-            type="button"
-            onClick={() => setFiltersOpen((open) => !open)}
-            aria-expanded={filtersOpen}
-            className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium"
-          >
-            <span className="flex items-center gap-2">
-              <Filter size={16} className="text-[var(--accent)]" />
-              Advanced filters
-              {activeFilterCount > 0 && (
-                <span className="rounded-full bg-[var(--accent-strong)] px-2 py-0.5 text-xs text-[var(--card)]">
-                  {activeFilterCount}
-                </span>
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((open) => !open)}
+              aria-expanded={filtersOpen}
+              className="flex h-10 w-full min-w-0 border border-[var(--border)] items-center justify-between rounded-xl px-3 text-sm font-medium transition-colors hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Filter size={16} className="text-[var(--accent)]" />
+                <span className="truncate">Advanced filters</span>
+                {activeFilterCount > 0 && (
+                  <span className="rounded-full bg-[var(--accent-strong)] px-2 py-0.5 text-xs text-[var(--card)]">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </span>
+              {filtersOpen ? (
+                <ChevronUp size={16} />
+              ) : (
+                <ChevronDown size={16} />
               )}
-            </span>
-            {filtersOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </button>
+            </button>
+          </div>
 
           {filtersOpen && (
-            <div className="space-y-4 border-t border-[var(--border)] px-4 py-4">
+            <div className="space-y-4 border border-[var(--border)] rounded-lg bg-[var(--surface-muted)] p-4">
               {/* Date */}
               <div>
                 <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
@@ -647,22 +618,24 @@ export default function TransactionsPage() {
             />
           </>
         ) : (
-          <div className="mt-6 flex flex-col items-center justify-center rounded-[12px] border border-dashed border-[var(--border)] p-8 text-center">
+          <div className="flex flex-col items-center justify-center border-t border-[var(--border)] px-5 py-10 text-center">
             <ReceiptText className="mb-3 text-[var(--accent)]" size={28} />
             <p className="font-medium">No transactions found on this page</p>
             <p className="mt-1 text-sm text-[var(--muted)]">
               Try another page, search, or filter.
             </p>
             {activeFilterCount > 0 && (
-              <button onClick={clearFilters} className="mt-4">
-                <AppButton variant="secondary">Clear filters</AppButton>
-              </button>
+              <div className="mt-4">
+                <AppButton variant="secondary" onClick={clearFilters}>
+                  Clear filters
+                </AppButton>
+              </div>
             )}
           </div>
         )}
         {totalTransactions > 0 && (
           <>
-            <div className="mt-6 hidden md:block">
+            <div className="hidden md:block">
               <TablePagination
                 table={desktopTable}
                 pagination={pagination}
@@ -673,9 +646,11 @@ export default function TransactionsPage() {
                 onPageSizeChange={(pageSize) =>
                   setPagination({ pageIndex: 0, pageSize })
                 }
+                itemLabel="transaction"
+                itemLabelPlural="transactions"
               />
             </div>
-            <div className="mt-6 md:hidden">
+            <div className="md:hidden">
               <TablePagination
                 table={mobileTable}
                 pagination={pagination}
@@ -686,6 +661,8 @@ export default function TransactionsPage() {
                 onPageSizeChange={(pageSize) =>
                   setPagination({ pageIndex: 0, pageSize })
                 }
+                itemLabel="transaction"
+                itemLabelPlural="transactions"
               />
             </div>
           </>
@@ -714,35 +691,6 @@ export default function TransactionsPage() {
           navigate(`/transactions/print/${transaction.id}`);
         }}
       />
-    </div>
-  );
-}
-
-function SummaryTile({
-  label,
-  value,
-  accent,
-  warning,
-}: {
-  label: string;
-  value: string;
-  accent?: boolean;
-  warning?: boolean;
-}) {
-  return (
-    <div className="rounded-[12px] border border-[var(--border)] bg-[var(--card)] p-4 shadow-[0_0_0.5px_rgba(0,0,0,0.14),0_1px_1px_rgba(0,0,0,0.24)]">
-      <p className="text-sm text-[var(--muted)]">{label}</p>
-      <p
-        className={`mt-1 text-xl font-semibold ${
-          accent
-            ? 'text-[var(--heading)]'
-            : warning
-              ? 'text-[var(--status-pending)]'
-              : ''
-        }`}
-      >
-        {value}
-      </p>
     </div>
   );
 }

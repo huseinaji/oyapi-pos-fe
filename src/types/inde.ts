@@ -1,6 +1,7 @@
 export type Product = {
   id: string;
   name: string;
+  imageFileId?: string | null;
   imageUrl?: string | null;
   description: string;
   category: string;
@@ -12,7 +13,6 @@ export type Product = {
 
 export type StoreSettings = {
   name: string;
-  ownerName: string;
   address: string;
   phone: string;
   email: string;

@@ -1,22 +1,17 @@
 import { useEffect, useMemo, useState, type TransitionEvent } from 'react';
 import {
   AlertTriangle,
-  CalendarClock,
   Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  FileText,
-  LogIn,
   LogOut,
   Package,
   Search,
   X,
-  type LucideIcon,
 } from 'lucide-react';
 import { AppButton } from '@/components/ui/app-button';
 import { AppDialog } from '@/components/ui/app-dialog';
 import { Input } from '@/components/ui/input';
+import { TablePagination } from '@/components/ui/table-pagination';
 import {
   Drawer,
   DrawerContent,
@@ -76,41 +71,9 @@ function filterStockRows(rows: SessionStockRow[], query: string) {
   );
 }
 
-function getStockPageCount(totalItems: number) {
-  return Math.max(1, Math.ceil(totalItems / SESSION_ITEMS_PAGE_SIZE));
-}
-
 function getStockPage(rows: SessionStockRow[], page: number) {
   const start = page * SESSION_ITEMS_PAGE_SIZE;
   return rows.slice(start, start + SESSION_ITEMS_PAGE_SIZE);
-}
-
-function formatDate(value?: string) {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : new Intl.DateTimeFormat('id-ID', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }).format(date);
-}
-
-function formatDuration(startAt: string, endAt?: string) {
-  const start = new Date(startAt).getTime();
-  const end = endAt ? new Date(endAt).getTime() : Date.now();
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
-    return '—';
-  }
-
-  const totalMinutes = Math.floor((end - start) / 60000);
-  const days = Math.floor(totalMinutes / 1440);
-  const hours = Math.floor((totalMinutes % 1440) / 60);
-  const minutes = totalMinutes % 60;
-
-  if (days) return `${days}d ${hours}h`;
-  if (hours) return `${hours}h ${minutes} min`;
-  return `${minutes} min`;
 }
 
 function buildStockRows(session: CashierSession): SessionStockRow[] {
@@ -336,7 +299,7 @@ export function CashierSessionDetailDrawer({
         swipeDirection={isMobile ? 'down' : 'right'}
       >
         <DrawerContent
-          className="w-full md:w-[min(26rem,92vw)]"
+          className="w-full md:w-[30rem]"
           onTransitionEnd={handleDrawerTransitionEnd}
         >
           {session && (
@@ -383,43 +346,6 @@ export function CashierSessionDetailDrawer({
               </DrawerHeader>
 
               <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-5">
-                <dl className="grid gap-x-5 gap-y-4 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/50 p-4 sm:grid-cols-2">
-                  <SessionInfo
-                    icon={LogIn}
-                    label="Opened"
-                    value={formatDate(session.openedAt)}
-                  />
-                  <SessionInfo
-                    icon={FileText}
-                    label="Opened by"
-                    value={session.openedBy.username}
-                  />
-                  <SessionInfo
-                    icon={CalendarClock}
-                    label="Open for"
-                    value={formatDuration(session.openedAt, session.closedAt)}
-                  />
-                  <SessionInfo
-                    icon={Package}
-                    label="Starting cash"
-                    value={
-                      session.openingCash === undefined
-                        ? '—'
-                        : formatRp(session.openingCash)
-                    }
-                  />
-                  <SessionInfo
-                    icon={LogOut}
-                    label="Closed"
-                    value={formatDate(session.closedAt)}
-                  />
-                  <SessionInfo
-                    icon={CalendarClock}
-                    label="Closed by"
-                    value={session.closer?.username ?? 'Not closed'}
-                  />
-                </dl>
-
                 {transactionsQuery.isError ? (
                   <p
                     className="text-sm text-[var(--status-danger)]"
@@ -448,11 +374,11 @@ export function CashierSessionDetailDrawer({
                           aria-label={`${cashShare.toFixed(0)} percent of sales were paid in cash`}
                         >
                           <span
-                            className="h-full bg-[var(--card-muted)] transition-[width]"
+                            className="h-full bg-[var(--status-pending)] transition-[width]"
                             style={{ width: `${cashShare}%` }}
                           />
                           <span
-                            className="h-full flex-1 bg-[var(--status-success)]"
+                            className="h-full flex-1 bg-[var(--band-text-muted)]"
                             aria-hidden="true"
                           />
                         </div>
@@ -537,7 +463,7 @@ export function CashierSessionDetailDrawer({
                   )}
                 </section>
 
-                <section className="space-y-3">
+                <section className="space-y-3 ">
                   <div className="flex items-end justify-between gap-3">
                     <div>
                       <h3 className="text-base font-semibold text-[var(--primary)]">
@@ -572,21 +498,6 @@ export function CashierSessionDetailDrawer({
                           className="h-10 rounded-full pl-9"
                         />
                       </div>
-                      <p
-                        className="text-xs text-[var(--muted)]"
-                        aria-live="polite"
-                      >
-                        Showing{' '}
-                        {filteredStockRows.length === 0
-                          ? 0
-                          : itemPage * SESSION_ITEMS_PAGE_SIZE + 1}
-                        –
-                        {Math.min(
-                          (itemPage + 1) * SESSION_ITEMS_PAGE_SIZE,
-                          filteredStockRows.length,
-                        )}{' '}
-                        of {filteredStockRows.length} matching items
-                      </p>
                     </div>
                   )}
 
@@ -666,9 +577,7 @@ export function CashierSessionDetailDrawer({
                       {stockRows.length > SESSION_ITEMS_PAGE_SIZE && (
                         <SessionItemsPager
                           page={itemPage}
-                          pageCount={getStockPageCount(
-                            filteredStockRows.length,
-                          )}
+                          totalItems={filteredStockRows.length}
                           onPageChange={setItemPage}
                         />
                       )}
@@ -719,10 +628,10 @@ export function CashierSessionDetailDrawer({
           onClose={closeClosingDialog}
           title={
             closingDialogStep === 'confirm'
-              ? 'Review before closing'
-              : 'Close cashier'
+              ? 'Tinjau sebelum tutup kasir'
+              : 'Tutup Kasir'
           }
-          description="Count what is really in the drawer and on the shelf."
+          description="Hitung jumlah fisik yang sebenarnya ada di laci dan di rak."
           size="lg"
           headerClassName="border-b-0 pb-0"
           closeButtonClassName={'rounded-xl p-2.5'}
@@ -730,8 +639,8 @@ export function CashierSessionDetailDrawer({
           footer={
             closingDialogStep === 'count' ? (
               <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between [&_button]:h-11 [&_button]:px-5">
-                <p className="text-xs text-[var(--muted)]">
-                  Count every item and the cash to continue.
+                <p className="text-xs text-(--muted)">
+                  Hitung setiap item dan uang di laci untuk melanjutkan.
                 </p>
                 <div className="flex justify-end gap-2">
                   <AppButton
@@ -739,14 +648,14 @@ export function CashierSessionDetailDrawer({
                     onClick={closeClosingDialog}
                     disabled={isClosing}
                   >
-                    Cancel
+                    Batal
                   </AppButton>
                   <AppButton
                     type="button"
                     onClick={reviewClosingCounts}
                     disabled={!canReviewCounts}
                   >
-                    Review counts
+                    Tinjau hitungan
                   </AppButton>
                 </div>
               </div>
@@ -757,12 +666,12 @@ export function CashierSessionDetailDrawer({
                   onClick={() => setClosingDialogStep('count')}
                   disabled={isClosing}
                 >
-                  Back to count
+                  Kembali
                 </AppButton>
                 <AppButton onClick={confirmClosing} disabled={isClosing}>
                   <LogOut size={15} />
                   <span className="ml-2">
-                    {isClosing ? 'Closing...' : 'Close cashier'}
+                    {isClosing ? 'Menutup...' : 'Tutup kasir'}
                   </span>
                 </AppButton>
               </div>
@@ -787,10 +696,10 @@ export function CashierSessionDetailDrawer({
                     id="closing-stock-title"
                     className="text-sm font-semibold text-[var(--accent)]"
                   >
-                    Stock
+                    Stok
                   </h3>
                   <p className="text-xs tabular-nums text-[var(--muted)]">
-                    {countedItems} of {stockRows.length} items counted
+                    {countedItems} of {stockRows.length} Item terhitung
                   </p>
                 </div>
                 <div
@@ -840,16 +749,16 @@ export function CashierSessionDetailDrawer({
                           ) &&
                           Number(actualStockByItem[row.itemId]) ===
                             row.expectedFinalQty
-                            ? 'border-[var(--status-success)]/40 bg-[var(--status-success)]/[0.04]'
-                            : 'border-[var(--border)] bg-[var(--card)]'
+                            ? 'border-(--status-success)/40 bg-(--status-success)/4'
+                            : 'border-sidebar-border bg-(--card)'
                         }`}
                       >
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-[var(--primary)]">
+                          <p className="truncate text-sm font-semibold text-(--primary)">
                             {row.name}
                           </p>
-                          <p className="mt-0.5 text-xs text-[var(--muted)]">
-                            Expected{' '}
+                          <p className="mt-0.5 text-xs text-(--muted)">
+                            Estimasi{' '}
                             {row.expectedFinalQty === undefined
                               ? '—'
                               : formatQuantity(row.expectedFinalQty, row.uom)}
@@ -866,8 +775,8 @@ export function CashierSessionDetailDrawer({
                                 className={`hidden text-xs font-semibold sm:inline ${
                                   row.expectedFinalQty ===
                                   Number(actualStockByItem[row.itemId])
-                                    ? 'text-[var(--status-success)]'
-                                    : 'text-[var(--status-pending)]'
+                                    ? 'text-(--status-success)'
+                                    : 'text-(--status-pending)'
                                 }`}
                               >
                                 {row.expectedFinalQty ===
@@ -897,7 +806,7 @@ export function CashierSessionDetailDrawer({
                                   'Enter a valid real stock count',
                                 ),
                               )}
-                              placeholder="Enter count"
+                              placeholder="Masukkan jumlah"
                             />
                             <span className="pr-3 text-xs text-[var(--muted)]">
                               {row.uom}
@@ -918,9 +827,7 @@ export function CashierSessionDetailDrawer({
                 {stockRows.length > SESSION_ITEMS_PAGE_SIZE && (
                   <SessionItemsPager
                     page={closingItemPage}
-                    pageCount={getStockPageCount(
-                      filteredClosingStockRows.length,
-                    )}
+                    totalItems={filteredClosingStockRows.length}
                     onPageChange={setClosingItemPage}
                   />
                 )}
@@ -935,7 +842,7 @@ export function CashierSessionDetailDrawer({
                     id="closing-cash-title"
                     className="text-sm font-semibold text-[var(--primary)]"
                   >
-                    Cash in drawer
+                    Cash di laci
                   </h3>
                   <span className="rounded-full bg-[var(--status-pending)]/20 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-[var(--primary)]">
                     Expected{' '}
@@ -951,13 +858,14 @@ export function CashierSessionDetailDrawer({
                     inputMode="numeric"
                     value={actualCash}
                     onChange={(event) => {
-                      setActualCash(event.target.value);
+                      const value = event.target.value;
+                      setActualCash(value);
                       setValidationError(null);
                     }}
                     className="h-full min-w-0 flex-1 bg-transparent px-3 text-right text-sm text-[var(--primary)] outline-none"
                     aria-label="Counted cash in drawer"
                     aria-invalid={!isCashCountValid && Boolean(actualCash)}
-                    placeholder="Enter counted cash"
+                    placeholder="Masukkan jumlah uang tunai"
                   />
                 </label>
               </section>
@@ -982,21 +890,21 @@ export function CashierSessionDetailDrawer({
                   : `${completedTransactionCount} ${completedTransactionCount === 1 ? 'transaction' : 'transactions'}`}
               </p>
 
-              <div className="overflow-x-auto rounded-2xl border border-[var(--border)]">
-                <table className="w-full min-w-[520px] text-sm">
-                  <thead className="bg-[var(--surface-muted)] text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+              <div className="overflow-x-auto rounded-2xl border border-sidebar-border">
+                <table className="w-full min-w-130 text-sm">
+                  <thead className="bg-sidebar-accent text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">
                     <tr>
                       <th scope="col" className="px-3 py-3 text-left">
-                        Count
+                        Produk
                       </th>
                       <th scope="col" className="px-3 py-3 text-right">
-                        Expected
+                        Ekspektasi
                       </th>
                       <th scope="col" className="px-3 py-3 text-right">
-                        Counted
+                        Terhitung
                       </th>
                       <th scope="col" className="px-3 py-3 text-right">
-                        Difference
+                        selisih
                       </th>
                     </tr>
                   </thead>
@@ -1076,12 +984,12 @@ export function CashierSessionDetailDrawer({
               </div>
 
               <label className="block text-xs font-semibold text-[var(--primary)]">
-                Note for the difference (optional)
+                Catatan Selisih
                 <textarea
                   value={remarks}
                   onChange={(event) => setRemarks(event.target.value)}
                   rows={2}
-                  placeholder="Explain any cash or stock difference"
+                  placeholder="Jelaskan kenapa cash atau jumlah item berbeda"
                   className="mt-1.5 min-h-16 w-full resize-y rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm font-normal text-[var(--primary)] outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20"
                   aria-label="Note for the difference"
                 />
@@ -1094,8 +1002,7 @@ export function CashierSessionDetailDrawer({
                   aria-hidden="true"
                 />
                 <p className="text-xs leading-5">
-                  Closing ends this session. You cannot change the counts
-                  afterward.
+                  Sesi akan berakhir setelah kasir ditutup. Nominal yang sudah diinput tidak dapat diubah lagi.
                 </p>
               </div>
 
@@ -1112,70 +1019,43 @@ export function CashierSessionDetailDrawer({
   );
 }
 
-function SessionInfo({
-  icon,
-  label,
-  value,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: string;
-}) {
-  const Icon = icon;
-  return (
-    <div className="flex min-w-0 items-start gap-2.5">
-      <Icon
-        size={15}
-        className="mt-0.5 shrink-0 text-[var(--accent)]"
-        aria-hidden="true"
-      />
-      <div className="min-w-0">
-        <dt className="text-xs text-[var(--muted)]">{label}</dt>
-        <dd className="mt-0.5 truncate text-sm font-medium text-[var(--primary)]">
-          {value}
-        </dd>
-      </div>
-    </div>
-  );
-}
-
 function ClosingStepIndicator({ step }: { step: 'count' | 'review' }) {
   const isReview = step === 'review';
 
   return (
     <ol
-      className="flex items-center gap-2 text-xs font-semibold text-[var(--muted)]"
+      className="flex items-center gap-2 text-xs font-semibold text-(--muted)"
       aria-label={`Close cashier: ${isReview ? 'review' : 'count'} step`}
     >
       <li
         className={`inline-flex items-center gap-1.5 ${
-          isReview ? 'text-[var(--status-success)]' : 'text-[var(--primary)]'
+          isReview ? 'text-(--status-success)' : 'text-(--primary)'
         }`}
         aria-current={isReview ? undefined : 'step'}
       >
         <span
           className={`inline-flex size-5 items-center justify-center rounded-full ${
             isReview
-              ? 'bg-[var(--status-success)] text-white'
-              : 'bg-[var(--accent)] text-white'
+              ? 'bg-(--status-success) text-white'
+              : 'bg-sidebar-ring text-white'
           }`}
         >
           {isReview ? <Check size={12} aria-hidden="true" /> : '1'}
         </span>
-        Count
+        Hitung
       </li>
-      <span className="h-px w-6 bg-[var(--border-strong)]" aria-hidden="true" />
+      <span className="h-px w-6 bg-(--border-strong)" aria-hidden="true" />
       <li
         className={`inline-flex items-center gap-1.5 ${
-          isReview ? 'text-[var(--primary)]' : 'text-[var(--muted)]'
+          isReview ? 'text-(--primary)]' : 'text-(--muted)'
         }`}
         aria-current={isReview ? 'step' : undefined}
       >
         <span
           className={`inline-flex size-5 items-center justify-center rounded-full border ${
             isReview
-              ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-              : 'border-[var(--border-strong)] bg-[var(--card)] text-[var(--muted)]'
+              ? 'border-sidebar-ring bg-sidebar-ring text-white'
+              : 'border-(--border-strong) bg-(--card) text-(--muted)'
           }`}
         >
           2
@@ -1188,50 +1068,22 @@ function ClosingStepIndicator({ step }: { step: 'count' | 'review' }) {
 
 function SessionItemsPager({
   page,
-  pageCount,
+  totalItems,
   onPageChange,
 }: {
   page: number;
-  pageCount: number;
+  totalItems: number;
   onPageChange: (page: number) => void;
 }) {
-  if (pageCount <= 1) return null;
-
-  const buttonClassName =
-    'inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--border)] px-3 text-xs font-medium text-[var(--primary)] transition hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:pointer-events-none disabled:opacity-45';
-
   return (
-    <nav
-      className="flex items-center justify-between gap-3"
-      aria-label="Session items pagination"
-    >
-      <button
-        type="button"
-        className={buttonClassName}
-        onClick={() => onPageChange(page - 1)}
-        disabled={page === 0}
-        aria-label="Previous session items"
-      >
-        <ChevronLeft size={14} aria-hidden="true" />
-        Previous
-      </button>
-      <span
-        className="text-xs tabular-nums text-[var(--muted)]"
-        aria-live="polite"
-      >
-        Page {page + 1} of {pageCount}
-      </span>
-      <button
-        type="button"
-        className={buttonClassName}
-        onClick={() => onPageChange(page + 1)}
-        disabled={page >= pageCount - 1}
-        aria-label="Next session items"
-      >
-        Next
-        <ChevronRight size={14} aria-hidden="true" />
-      </button>
-    </nav>
+    <TablePagination
+      pagination={{ pageIndex: page, pageSize: SESSION_ITEMS_PAGE_SIZE }}
+      totalItems={totalItems}
+      onPageChange={onPageChange}
+      hidePageSizeSelector
+      itemLabel="matching item"
+      itemLabelPlural="matching items"
+    />
   );
 }
 

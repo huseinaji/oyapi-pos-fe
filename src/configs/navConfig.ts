@@ -76,7 +76,7 @@ export const navItems: NavItem[] = [
     items: [
       {
         href: '/',
-        label: 'Dashboard',
+        label: 'Beranda',
         icon: 'LayoutGrid',
         roles: ['admin'],
       },
@@ -87,52 +87,52 @@ export const navItems: NavItem[] = [
     items: [
       {
         href: '/products',
-        label: 'Items',
+        label: 'Item',
         icon: 'Package2',
       },
       {
         href: '/item-categories',
-        label: 'Item Categories',
+        label: 'Kategori Item',
         icon: 'Tags',
       },
       {
         href: '/stock-ledger',
-        label: 'Stock Ledger',
+        label: 'Kartu Stok',
         icon: 'ClipboardList',
         roles: ['admin'],
       },
       {
         href: '/stock-adjustment',
-        label: 'Stock Adjustment',
+        label: 'Atur Stok',
         icon: 'SlidersHorizontal',
         roles: ['admin'],
       },
     ],
   },
   {
-    groupLabel: 'Sales',
+    groupLabel: 'Penjualan',
     items: [
       {
         href: '/cashier-sessions',
-        label: 'Cashier Sessions',
+        label: 'Sesi Kasir',
         icon: 'ClipboardCheck',
       },
       { href: '/pos', label: 'POS', icon: 'ShoppingCart' },
       {
         href: '/transactions',
-        label: 'Transactions',
+        label: 'Transaksi',
         icon: 'ReceiptText',
       },
-      {
-        href: '/storefront',
-        label: 'Storefront',
-        icon: 'Store',
-        roles: ['admin'],
-      },
+      // {
+      //   href: '/storefront',
+      //   label: 'Storefront',
+      //   icon: 'Store',
+      //   roles: ['admin'],
+      // },
     ],
   },
   {
-    groupLabel: 'Administration',
+    groupLabel: 'Administrasi',
     items: [
       {
         href: '/users',

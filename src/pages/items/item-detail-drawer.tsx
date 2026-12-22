@@ -1,260 +1,358 @@
+import { useNavigate } from 'react-router';
 import {
+  ArrowLeft,
   ArrowUpRight,
   Boxes,
-  CalendarClock,
   CircleDollarSign,
-  Eye,
-  EyeOff,
-  Package,
-  Tag,
+  History,
+  Image as ImageIcon,
+  Layers3,
+  PencilLine,
   X,
 } from 'lucide-react';
 import { AppButton } from '@/components/ui/app-button';
 import {
+  Timeline,
+  TimelineContent,
+  TimelineDate,
+  TimelineHeader,
+  TimelineIndicator,
+  TimelineItem,
+  TimelineSeparator,
+  TimelineTitle,
+} from '@/components/reui/timeline';
+import {
   Drawer,
   DrawerContent,
-  DrawerDescription,
   DrawerFooter,
+  DrawerDescription,
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
-import { useIsMobile } from '@/hooks/use-mobile';
-import {
-  ITEM_TYPE_LABELS,
-  ITEM_UOM_LABELS,
-  type ApiItem,
-  type ItemType,
-  type ItemUom,
-} from '@/lib/product/product-types';
+import { ProductImage } from '@/components/shared/product-image';
+import type { ApiItem } from '@/lib/product/product-types';
 import { formatRp } from '@/lib/transaction-utils';
+import { formatItemType, formatUom } from './item-form-model';
 
 type ItemDetailDrawerProps = {
   item: ApiItem | null;
   open: boolean;
+  isMobile: boolean;
   onOpenChange: (open: boolean) => void;
-  onEdit: (item: ApiItem) => void;
-  onToggleStatus: (item: ApiItem) => void;
-  isUpdatingStatus: boolean;
-  onViewFull: (item: ApiItem) => void;
+  onEdit?: (item: ApiItem) => void;
 };
 
-function formatDate(value: string) {
+function formatQuantity(value: number) {
+  return new Intl.NumberFormat('id-ID', {
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+function formatCreatedAt(value: string) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(date);
+  if (Number.isNaN(date.getTime())) return '—';
+
+  return new Intl.DateTimeFormat('id-ID', {
+    dateStyle: 'medium',
+  }).format(date);
+}
+
+function formatAuditTimestamp(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+
+  return new Intl.DateTimeFormat('id-ID', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
+}
+
+function formatMargin(basePrice: number, sellingPrice: number) {
+  const margin = sellingPrice - basePrice;
+  const amount = formatRp(margin);
+
+  if (basePrice <= 0) return amount;
+
+  const percentage = new Intl.NumberFormat('id-ID', {
+    maximumFractionDigits: 1,
+  }).format((margin / basePrice) * 100);
+
+  return `${amount} (${percentage}%)`;
 }
 
 export function ItemDetailDrawer({
   item,
   open,
+  isMobile,
   onOpenChange,
   onEdit,
-  onToggleStatus,
-  isUpdatingStatus,
-  onViewFull,
 }: ItemDetailDrawerProps) {
-  const isMobile = useIsMobile();
-  const isInactive = item?.status?.toLowerCase() === 'inactive';
-  const itemComponents = item?.itemComponents ?? [];
+  const navigate = useNavigate();
+  if (!item) return null;
+  const unit = formatUom(item.bin?.uom ?? item.uom);
+  const lastUpdated = formatCreatedAt(item.updatedAt);
+
   return (
     <Drawer
       open={open}
       onOpenChange={onOpenChange}
-      showSwipeHandle={isMobile}
       swipeDirection={isMobile ? 'down' : 'right'}
     >
-      <DrawerContent className="w-full md:w-[28rem]">
-        {item && (
-          <>
-            <DrawerHeader className="gap-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-medium uppercase tracking-[0.16em] text-[var(--muted)]">
-                    Item details
-                  </p>
-                  <DrawerTitle className="mt-1 line-clamp-2 text-left text-lg font-semibold text-[var(--primary)]">
-                    {item.name}
-                  </DrawerTitle>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <AppButton
-                    variant="secondary"
-                    onClick={() => item && onToggleStatus(item)}
-                    disabled={isUpdatingStatus}
-                    aria-label={isInactive ? 'Enable item' : 'Disable item'}
-                  >
-                    {isInactive ? <Eye size={14} /> : <EyeOff size={14} />}
-                    <span className="ml-2">
-                      {isUpdatingStatus
-                        ? 'Updating…'
-                        : isInactive
-                          ? 'Enable'
-                          : 'Disable'}
-                    </span>
-                  </AppButton>
-                  <button
-                    type="button"
-                    onClick={() => onOpenChange(false)}
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] text-[var(--muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                    aria-label="Close item details"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-              </div>
-              <DrawerDescription className="text-left">
-                {item.category?.name || 'Uncategorized'} ·{' '}
-                {ITEM_TYPE_LABELS[item.type as ItemType] ?? item.type ?? 'Item'}
-              </DrawerDescription>
-            </DrawerHeader>
+      <DrawerContent className="w-full md:w-120">
+        <DrawerHeader className="shrink-0 border-b border-[var(--border)] px-4 py-3 text-left">
+          <DrawerDescription className="mt-1 truncate text-sm text-left" >
+            Item Detail
+          </DrawerDescription>
+          <div className="flex items-center justify-between gap-3">
+            <DrawerTitle className="text-xl uppercase font-bold text-primary">
+              {item.name}
+            </DrawerTitle>
+            <button
+              type="button"
+              onClick={() => onOpenChange(false)}
+              aria-label="Close item details"
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-(--muted) transition hover:bg-[var(--surface-muted)] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+          <DrawerDescription className="mt-1 truncate text-left">
+            {formatItemType(item.type)} {item.category ? `· ID: ${item.category.name}` : ""} · {item.uom}
+          </DrawerDescription>
+        </DrawerHeader>
 
-            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 pt-3">
-              {item.imageUrl ? (
-                <img
-                  src={item.imageUrl}
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+          <figure className="shrink-0 overflow-hidden rounded-xl border border-[var(--border)] bg-(--card)">
+            <div className="relative grid aspect-[4/3] place-items-center bg-[var(--surface-muted)]">
+              {item.imageFileId ? (
+                <ProductImage
+                  src={item.imageUrl ?? undefined}
+                  fileId={item.imageFileId}
                   alt={item.name}
-                  className="h-40 w-full rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] object-cover"
+                  className="absolute inset-0 size-full object-contain"
                 />
               ) : (
-                <div className="flex h-28 items-center justify-center rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-muted)] text-[var(--muted)]">
-                  <Package size={28} aria-hidden="true" />
-                </div>
+                <ImageIcon
+                  aria-hidden="true"
+                  className="size-8 text-(--muted)"
+                />
               )}
-
-              <p className="text-sm leading-6 text-[var(--muted)]">
-                {item.description?.trim() || 'No description provided.'}
-              </p>
-
-              {item.type === 'item_bundle' && (
-                <section className="space-y-3">
-                  <div>
-                    <h3 className="text-sm font-semibold text-[var(--primary)]">
-                      Bundle components
-                    </h3>
-                    <p className="mt-1 text-xs text-[var(--muted)]">
-                      Items and quantities included in this bundle.
-                    </p>
-                  </div>
-
-                  {itemComponents.length > 0 ? (
-                    <ul className="divide-y divide-[var(--border)]/70 border-y border-[var(--border)]/70">
-                      {itemComponents.map((component) => (
-                        <li
-                          key={component.componentItemId}
-                          className="flex items-center justify-between gap-4 py-3"
-                        >
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-[var(--primary)]">
-                              {component.componentItem?.name ??
-                                component.componentItemId}
-                            </p>
-                            {component.componentItem?.sellingPrice !==
-                              undefined && (
-                              <p className="mt-0.5 text-xs text-[var(--muted)]">
-                                {formatRp(component.componentItem.sellingPrice)}
-                              </p>
-                            )}
-                          </div>
-                          <p className="shrink-0 text-sm text-[var(--muted)]">
-                            {component.qty}
-                            {component.componentItem?.uom
-                              ? ` ${ITEM_UOM_LABELS[component.componentItem.uom as ItemUom] ?? component.componentItem.uom}`
-                              : ''}
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="rounded-lg border border-dashed border-[var(--border)] px-3 py-4 text-sm text-[var(--muted)]">
-                      No component items are recorded for this bundle.
-                    </p>
-                  )}
-                </section>
-              )}
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-[var(--border)]/70 bg-[var(--surface-muted)] p-3">
-                  <p className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
-                    <CircleDollarSign size={14} />
-                    Selling price
-                  </p>
-                  <p className="mt-1 text-base font-semibold text-[var(--primary)]">
-                    {formatRp(item.sellingPrice)}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-[var(--border)]/70 bg-[var(--surface-muted)] p-3">
-                  <p className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
-                    <Boxes size={14} />
-                    Stock on hand
-                  </p>
-                  <p className="mt-1 text-base font-semibold text-[var(--primary)]">
-                    {item.isMaintainStock
-                      ? (item.bin?.actualQty ?? '—')
-                      : 'Not tracked'}
-                    {item.isMaintainStock && (
-                      <span className="ml-1 text-xs font-normal text-[var(--muted)]">
-                        {ITEM_UOM_LABELS[item.uom as ItemUom] ?? item.uom}
-                      </span>
-                    )}
-                  </p>
-                </div>
-              </div>
-
-              <dl className="divide-y divide-[var(--border)]/70 border-y border-[var(--border)]/70">
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="flex items-center gap-2 text-sm text-[var(--muted)]">
-                    <Tag size={14} />
-                    Category
-                  </dt>
-                  <dd className="text-right text-sm font-medium text-[var(--primary)]">
-                    {item.category?.name || 'Uncategorized'}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="flex items-center gap-2 text-sm text-[var(--muted)]">
-                    <Package size={14} />
-                    Unit of measure
-                  </dt>
-                  <dd className="text-right text-sm font-medium text-[var(--primary)]">
-                    {ITEM_UOM_LABELS[item.uom as ItemUom] ?? item.uom}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="text-sm text-[var(--muted)]">Base price</dt>
-                  <dd className="text-right text-sm font-medium text-[var(--primary)]">
-                    {formatRp(item.basePrice)}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="flex items-center gap-2 text-sm text-[var(--muted)]">
-                    <CalendarClock size={14} />
-                    Last updated
-                  </dt>
-                  <dd className="text-right text-sm font-medium text-[var(--primary)]">
-                    {formatDate(item.updatedAt)}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="text-sm text-[var(--muted)]">Item ID</dt>
-                  <dd className="max-w-[55%] truncate text-right text-xs font-medium text-[var(--primary)]">
-                    {item.id}
-                  </dd>
-                </div>
-              </dl>
             </div>
+            <figcaption className="border-t border-[var(--border)] px-3 py-2  text-(--muted)">
+              Foto item · {item.name}
+            </figcaption>
+          </figure>
 
-            <DrawerFooter className="flex-row flex-wrap justify-end border-t border-[var(--border)]/70 pt-4">
-              <AppButton variant="secondary" onClick={() => onViewFull(item)}>
-                <ArrowUpRight size={14} />
-                <span className="ml-2">Full details</span>
-              </AppButton>
-              <AppButton variant="primary" onClick={() => onEdit(item)}>
-                Edit item
-              </AppButton>
-            </DrawerFooter>
-          </>
-        )}
+          <section className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/50 p-3">
+            <h3 className="flex items-center gap-2 font-bold uppercase tracking-wide text-primary">
+              <Boxes
+                size={15}
+                aria-hidden="true"
+                className="text-(--accent-strong)"
+              />
+              Informasi stok
+            </h3>
+
+            {item.isMaintainStock ? (
+              <>
+                <div className="mt-3">
+                  <p className="text-2xl font-bold tabular-nums text-primary">
+                    {formatQuantity(item.bin?.actualQty ?? 0)} {unit}
+                  </p>
+                  <p className="text-(--muted)">Stok aktual</p>
+                </div>
+                <dl className="mt-3 divide-y divide-[var(--border)] border-t border-[var(--border)]">
+                  <div className="flex items-center justify-between gap-4 py-2.5">
+                    <dt className="text-[11px] text-(--muted)">
+                      Stok reserved
+                    </dt>
+                    <dd className="text-right text-sm font-semibold tabular-nums text-primary">
+                      {formatQuantity(item.bin?.reservedQty ?? 0)} {unit}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 py-2.5">
+                    <dt className="text-[11px] text-(--muted)">
+                      Terakhir diperbarui
+                    </dt>
+                    <dd className="text-right text-sm font-semibold text-primary">
+                      {lastUpdated}
+                    </dd>
+                  </div>
+                </dl>
+              </>
+            ) : (
+              <p className="mt-3 text-sm text-(--muted)">
+                Stok tidak dilacak untuk item ini.
+              </p>
+            )}
+          </section>
+
+          <section className="rounded-xl border border-[var(--border)] bg-(--card) p-3">
+            <h3 className="flex items-center gap-2  font-bold uppercase tracking-wide text-primary">
+              <Layers3
+                size={15}
+                aria-hidden="true"
+                className="text-(--accent-strong)"
+              />
+              Identitas & klasifikasi
+            </h3>
+            <dl className="mt-2 divide-y divide-[var(--border)]">
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-[11px] text-(--muted)">Nama item</dt>
+                <dd className="wrap-break-word text-right text-sm font-semibold text-primary">
+                  {item.name}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-[11px] text-(--muted)">Tipe item</dt>
+                <dd className="text-right text-sm font-semibold text-primary">
+                  {formatItemType(item.type)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-[11px] text-(--muted)">Kategori</dt>
+                <dd className="text-right text-sm font-medium text-primary">
+                  {item.category?.name ?? 'Tanpa kategori'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-[11px] text-(--muted)">Satuan</dt>
+                <dd className="text-right text-sm font-medium text-primary">
+                  {unit}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-[11px] text-(--muted)">
+                  Visibilitas katalog
+                </dt>
+                <dd
+                  className={`text-right text-sm font-semibold ${
+                    item.status === 'active'
+                      ? 'text-(--accent-strong)'
+                      : 'text-(--muted)'
+                  }`}
+                >
+                  {item.status === 'active'
+                    ? 'Tampil di katalog'
+                    : 'Tidak ditampilkan'}
+                </dd>
+              </div>
+              <div className="py-2.5">
+                <dt className="text-[11px] text-(--muted)">Deskripsi</dt>
+                <dd className="mt-1 whitespace-pre-wrap wrap-break-word text-sm leading-5 text-primary">
+                  {item.description?.trim() || 'Tidak ada deskripsi'}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <section className="rounded-xl border border-[var(--border)] bg-(--card) p-3">
+            <h3 className="flex items-center gap-2  font-bold uppercase tracking-wide text-primary">
+              <CircleDollarSign
+                size={15}
+                aria-hidden="true"
+                className="text-(--accent-strong)"
+              />
+              Harga & aturan
+            </h3>
+            <dl className="mt-2 divide-y divide-[var(--border)]">
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-[11px] text-(--muted)">
+                  Harga beli (modal)
+                </dt>
+                <dd className="text-right text-sm font-semibold text-primary">
+                  {formatRp(item.basePrice)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-[11px] text-(--muted)">Harga jual</dt>
+                <dd className="text-right text-sm font-semibold text-primary">
+                  {formatRp(item.sellingPrice)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-[11px] text-(--muted)">Margin</dt>
+                <dd className="text-right text-sm font-semibold text-primary">
+                  {formatMargin(item.basePrice, item.sellingPrice)}
+                </dd>
+              </div>
+            </dl>
+          </section>
+          <section className="rounded-xl border border-[var(--border)] bg-(--card) p-3">
+            <h3 className="flex items-center gap-2 font-bold uppercase tracking-wide text-primary">
+              <History
+                size={15}
+                aria-hidden="true"
+                className="text-(--accent-strong)"
+              />
+              Timeline
+            </h3>
+            <Timeline orientation="vertical" value={2} className="mt-3">
+              <TimelineItem step={1}>
+                <TimelineSeparator className="bg-[var(--border)]" />
+                <TimelineIndicator className="border-[var(--accent-strong)] bg-[var(--surface-accent)]" />
+                <TimelineHeader className="gap-1">
+                  <TimelineTitle className="text-primary">
+                    Item dibuat
+                  </TimelineTitle>
+                  <TimelineDate
+                    dateTime={item.createdAt}
+                    className="mb-0 mt-0.5 text-(--muted)"
+                  >
+                    {formatAuditTimestamp(item.createdAt)}
+                  </TimelineDate>
+                </TimelineHeader>
+                <TimelineContent className="wrap-break-word text-(--muted)">
+                  Dibuat oleh:{' '}
+                  <span className="font-medium text-primary">
+                    {item.creator?.username?.trim() || 'Tidak tersedia'}
+                  </span>
+                </TimelineContent>
+              </TimelineItem>
+              <TimelineItem step={2}>
+                <TimelineSeparator className="bg-[var(--border)]" />
+                <TimelineIndicator className="border-[var(--accent-strong)] bg-[var(--surface-accent)]" />
+                <TimelineHeader className="gap-1">
+                  <TimelineTitle className="text-primary">
+                    Terakhir diperbarui
+                  </TimelineTitle>
+                  <TimelineDate
+                    dateTime={item.updatedAt}
+                    className="mb-0 mt-0.5 text-(--muted)"
+                  >
+                    {formatAuditTimestamp(item.updatedAt)}
+                  </TimelineDate>
+                </TimelineHeader>
+              </TimelineItem>
+            </Timeline>
+          </section>
+        </div>
+
+        <DrawerFooter
+          className={`grid shrink-0 gap-2 border-t border-[var(--border)] bg-(--card) px-3 py-3 ${
+            onEdit ? 'grid-cols-3' : 'grid-cols-2'
+          }`}
+        >
+          <AppButton
+            variant="secondary"
+            onClick={() =>
+              navigate(`/stock-ledger?itemId=${encodeURIComponent(item.id)}`)
+            }
+          >
+            <ArrowUpRight size={15} aria-hidden="true" />
+            <span className="ml-1.5 whitespace-nowrap">Kartu stok</span>
+          </AppButton>
+          <AppButton variant="secondary" onClick={() => onOpenChange(false)}>
+            <ArrowLeft size={15} aria-hidden="true" />
+            <span className="ml-1.5 whitespace-nowrap">Kembali</span>
+          </AppButton>
+          {onEdit && (
+            <AppButton variant="primary" onClick={() => onEdit(item)}>
+              <PencilLine size={15} aria-hidden="true" />
+              <span>Edit item</span>
+            </AppButton>
+          )}
+        </DrawerFooter>
       </DrawerContent>
     </Drawer>
   );

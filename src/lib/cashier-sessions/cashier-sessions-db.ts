@@ -86,7 +86,7 @@ export async function openCashierSession(input: {
       );
       if (hasOpenSession) {
         failure = new Error(
-          'A cashier session is already open for this store.',
+          'Sesi kasir sudah buka.',
         );
         transaction.abort();
         return;
@@ -102,12 +102,12 @@ export async function openCashierSession(input: {
       reject(
         failure ??
           transaction.error ??
-          new Error('Unable to open cashier session.'),
+          new Error('Terdapat kesalahan dalam buka Sesi Kasir'),
       );
     };
     transaction.onerror = () => {
       database.close();
-      reject(transaction.error ?? new Error('Unable to open cashier session.'));
+      reject(transaction.error ?? new Error('Terdapat kesalahan dalam buka Sesi Kasir'));
     };
   });
 }
@@ -151,20 +151,20 @@ export async function closeCashierSession(input: {
     transaction.oncomplete = () => {
       database.close();
       if (updatedSession) resolve(updatedSession);
-      else reject(new Error('Unable to close cashier session.'));
+      else reject(new Error('Tidak bisa menutup sesi kasir.'));
     };
     transaction.onabort = () => {
       database.close();
       reject(
         failure ??
           transaction.error ??
-          new Error('Unable to close cashier session.'),
+          new Error('Tidak bisa menutup sesi kasir.'),
       );
     };
     transaction.onerror = () => {
       database.close();
       reject(
-        transaction.error ?? new Error('Unable to close cashier session.'),
+        transaction.error ?? new Error('Tidak bisa menutup sesi kasir.'),
       );
     };
   });

@@ -23,7 +23,7 @@ export function ItemsPagination({
   onPageSizeChange,
 }: ItemsPaginationProps) {
   return (
-    <div className="px-3 md:px-4">
+    <>
       <div className="hidden md:block">
         <TablePagination
           table={desktopTable}
@@ -31,6 +31,8 @@ export function ItemsPagination({
           totalItems={totalItems}
           onPageChange={onPageChange}
           onPageSizeChange={onPageSizeChange}
+          itemLabel="item"
+          itemLabelPlural="items"
         />
       </div>
       <div className="md:hidden">
@@ -40,8 +42,10 @@ export function ItemsPagination({
           totalItems={totalItems}
           onPageChange={onPageChange}
           onPageSizeChange={onPageSizeChange}
+          itemLabel="item"
+          itemLabelPlural="items"
         />
       </div>
-    </div>
+    </>
   );
 }

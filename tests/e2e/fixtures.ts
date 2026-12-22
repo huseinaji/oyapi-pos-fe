@@ -11,6 +11,7 @@ export const BUNDLE_ITEM_ID = 'item-bundle';
 export type TestItem = {
   id: string;
   name: string;
+  imageUrl?: string | null;
   storeId: string;
   status: 'active' | 'inactive';
   categoryId: string | null;
@@ -74,13 +75,17 @@ export const TEST_ITEMS: TestItem[] = [
     CATEGORY_RAW_ID,
     'Bahan baku',
   ),
-  makeItem(
-    FINISHED_ITEM_ID,
-    'croffle icecream',
-    'finished_good',
-    CATEGORY_DESSERT_ID,
-    'Dessert',
-  ),
+  {
+    ...makeItem(
+      FINISHED_ITEM_ID,
+      'croffle icecream',
+      'finished_good',
+      CATEGORY_DESSERT_ID,
+      'Dessert',
+    ),
+    imageUrl:
+      'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="1" height="1"%3E%3Crect width="1" height="1" fill="%2300aa00"/%3E%3C/svg%3E',
+  },
   {
     ...makeItem(
       BUNDLE_ITEM_ID,
@@ -202,6 +207,11 @@ export async function installApiMocks(
             storeMember: [],
           },
         ];
+  const categories = [...TEST_CATEGORIES];
+  const deletedItemIds = new Set<string>();
+
+  let updatedInvoiceCustomer: string | undefined;
+  let updatedInvoicePaymentMethod: 'cash' | 'qris' | undefined;
 
   await page.route('**/api/**', async (route: Route) => {
     const request = route.request();
@@ -293,6 +303,18 @@ export async function installApiMocks(
       return;
     }
 
+    const storeMatch = path.match(/^\/api\/v1\/store\/([^/]+)$/);
+    if (storeMatch && method === 'GET') {
+      const store = stores.find(
+        (entry) => entry.id === decodeURIComponent(storeMatch[1]),
+      );
+      await fulfill(
+        store ? 200 : 404,
+        store ?? { statusCode: 404, message: 'Store not found' },
+      );
+      return;
+    }
+
     if (path === '/api/v1/store' && method === 'POST') {
       const body = request.postDataJSON() as Record<string, unknown>;
       writes.push({ method, path, body });
@@ -344,6 +366,100 @@ export async function installApiMocks(
       return;
     }
 
+    if (
+      path === `/api/v1/store/${STORE_ID}/pos-session/current-session` &&
+      method === 'GET'
+    ) {
+      await fulfill(
+        200,
+        options.posSessionOpen
+          ? {
+              id: 'test-pos-session',
+              storeId: STORE_ID,
+              status: 'active',
+              createdAt: transactionDate(0),
+              updatedAt: transactionDate(0),
+              createdBy: 'test-user',
+              closedAt: null,
+              closedBy: null,
+              items: [],
+            }
+          : null,
+      );
+      return;
+    }
+
+    const invoiceMatch = path.match(
+      /^\/api\/v1\/store\/([^/]+)\/invoice\/([^/]+)$/,
+    );
+    if (invoiceMatch && method === 'GET') {
+      const invoiceId = decodeURIComponent(invoiceMatch[2]);
+      if (invoiceId !== 'transaction-today') {
+        await fulfill(404, {
+          statusCode: 404,
+          message: 'Invoice not found',
+        });
+        return;
+      }
+
+      const createdAt = options.transactionCreatedAt ?? transactionDate(0);
+      await fulfill(200, {
+        id: invoiceId,
+        invoiceId: 'INV-TODAY',
+        storeId: STORE_ID,
+        posSessionId: 'test-pos-session',
+        customer: updatedInvoiceCustomer ?? 'Walk-in Customer',
+        paymentMethod: updatedInvoicePaymentMethod ?? 'cash',
+        totalAmount: 2000,
+        status: 'complete',
+        createdBy: 'test-user',
+        updatedBy: 'test-user',
+        createdAt,
+        updatedAt: createdAt,
+        deletedAt: null,
+        salesInvoiceItems: [],
+        creator: {
+          id: 'test-user',
+          username: 'administrator',
+          email: 'admin@example.test',
+          role: 'ADMIN',
+          status: 'ACTIVE',
+        },
+      });
+      return;
+    }
+
+    if (invoiceMatch && method === 'PATCH') {
+      const body = request.postDataJSON() as Record<string, unknown>;
+      writes.push({ method, path, body });
+      const status = options.saveStatus ?? 200;
+      if (status >= 400) {
+        await fulfill(status, {
+          statusCode: status,
+          message: 'Invoice update rejected by test mock',
+        });
+        return;
+      }
+
+      const customer = body.customer;
+      const paymentMethod = body.paymentMethod;
+      if (
+        typeof customer !== 'string' ||
+        (paymentMethod !== 'cash' && paymentMethod !== 'qris')
+      ) {
+        await fulfill(400, {
+          statusCode: 400,
+          message: 'Invalid invoice update',
+        });
+        return;
+      }
+
+      updatedInvoiceCustomer = customer;
+      updatedInvoicePaymentMethod = paymentMethod;
+      await fulfill(200, {});
+      return;
+    }
+
     if (path === `/api/v1/store/${STORE_ID}/invoice` && method === 'GET') {
       const pageNumber = Number(url.searchParams.get('page') ?? 1);
       const limit = Number(url.searchParams.get('limit') ?? 20);
@@ -361,8 +477,12 @@ export async function installApiMocks(
             invoiceId: `INV-${suffix}`,
             storeId: STORE_ID,
             posSessionId: 'test-pos-session',
-            customer: 'Walk-in Customer',
-            paymentMethod: 'cash',
+            customer:
+              daysAgo === 0
+                ? (updatedInvoiceCustomer ?? 'Walk-in Customer')
+                : 'Walk-in Customer',
+            paymentMethod:
+              daysAgo === 0 ? (updatedInvoicePaymentMethod ?? 'cash') : 'cash',
             totalAmount: 2000,
             status: 'complete',
             createdBy: 'test-user',
@@ -377,7 +497,6 @@ export async function installApiMocks(
               email: 'admin@example.test',
               role: 'ADMIN',
               status: 'ACTIVE',
-              lastLogin: createdAt,
             },
           };
         },
@@ -411,13 +530,28 @@ export async function installApiMocks(
       return;
     }
 
+    if (path.endsWith('/items/categories') && method === 'POST') {
+      const body = request.postDataJSON() as Record<string, unknown>;
+      writes.push({ method, path, body });
+      const category = {
+        id: `category-created-${categories.length + 1}`,
+        name: String(body.name ?? ''),
+        storeId: STORE_ID,
+        createdAt: '2026-01-03T00:00:00.000Z',
+        updatedAt: '2026-01-03T00:00:00.000Z',
+      };
+      categories.push(category);
+      await fulfill(201, category);
+      return;
+    }
+
     if (path.endsWith('/items/categories') && method === 'GET') {
       const pageNumber = Number(url.searchParams.get('page') ?? 1);
       const limit = Number(url.searchParams.get('limit') ?? 20);
       const start = (pageNumber - 1) * limit;
       await fulfill(200, {
-        count: TEST_CATEGORIES.length,
-        rows: TEST_CATEGORIES.slice(start, start + limit),
+        count: categories.length,
+        rows: categories.slice(start, start + limit),
       });
       return;
     }
@@ -431,6 +565,7 @@ export async function installApiMocks(
       if (!type) itemRequestCount += 1;
       const matchingItems = TEST_ITEMS.filter(
         (item) =>
+          !deletedItemIds.has(item.id) &&
           (!name || item.name.toLowerCase().includes(name)) &&
           (!categoryId || item.categoryId === categoryId) &&
           (!type || item.type === type),
@@ -454,6 +589,20 @@ export async function installApiMocks(
       return;
     }
 
+    const itemId = path.match(/^\/api\/v1\/store\/[^/]+\/items\/([^/]+)$/)?.[1];
+    if (itemId && method === 'DELETE') {
+      const itemExists =
+        TEST_ITEMS.some((item) => item.id === itemId) &&
+        !deletedItemIds.has(itemId);
+      writes.push({ method, path, body: {} });
+      if (itemExists) deletedItemIds.add(itemId);
+      await fulfill(
+        itemExists ? 200 : 404,
+        itemExists ? {} : { statusCode: 404, message: 'Item not found' },
+      );
+      return;
+    }
+
     if (path.endsWith(`/items/${BUNDLE_ITEM_ID}`) && method === 'PATCH') {
       const body = request.postDataJSON() as Record<string, unknown>;
       writes.push({ method, path, body });
@@ -467,7 +616,6 @@ export async function installApiMocks(
       return;
     }
 
-    const itemId = path.match(/^\/api\/v1\/store\/[^/]+\/items\/([^/]+)$/)?.[1];
     if (itemId && method === 'PATCH') {
       const body = request.postDataJSON() as Record<string, unknown>;
       writes.push({ method, path, body });

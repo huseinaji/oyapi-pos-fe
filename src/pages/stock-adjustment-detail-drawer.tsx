@@ -1,24 +1,40 @@
 import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Boxes,
   CalendarClock,
   FileText,
-  Landmark,
+  History,
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import {
+  Timeline,
+  TimelineContent,
+  TimelineDate,
+  TimelineHeader,
+  TimelineIndicator,
+  TimelineItem,
+  TimelineSeparator,
+  TimelineTitle,
+} from '@/components/reui/timeline';
 import {
   Drawer,
   DrawerContent,
   DrawerDescription,
-  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
-import { AppButton } from '@/components/ui/app-button';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { ItemDetailDrawer } from '@/pages/items/item-detail-drawer';
+import type { ApiItem } from '@/lib/product/product-types';
 import type { StockAdjustment } from '@/lib/stock-adjustment/stock-adjustment-types';
 
 type StockAdjustmentDetailDrawerProps = {
   adjustment: StockAdjustment | null;
+  productsById: ReadonlyMap<string, ApiItem>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
@@ -59,10 +75,24 @@ function DetailRow({
 
 export function StockAdjustmentDetailDrawer({
   adjustment,
+  productsById,
   open,
   onOpenChange,
 }: StockAdjustmentDetailDrawerProps) {
   const isMobile = useIsMobile();
+  const [viewingItem, setViewingItem] = useState<ApiItem | null>(null);
+
+  const openItemDetail = (itemId: string) => {
+    const item = productsById.get(itemId);
+    if (!item) {
+      toast.error('Detail item tidak tersedia', {
+        description: 'Muat ulang daftar barang, lalu coba lagi.',
+      });
+      return;
+    }
+
+    setViewingItem(item);
+  };
 
   return (
     <Drawer
@@ -94,29 +124,33 @@ export function StockAdjustmentDetailDrawer({
                 </button>
               </div>
               <DrawerDescription className="text-left">
-                {adjustment.type === 'receive' ? 'Stock masuk' : 'Stock keluar'}{' '}
-                · {formatDate(adjustment.createdAt)}
+                {adjustment.type === 'receive' ? 'Stock masuk' : 'Stock keluar'}
               </DrawerDescription>
             </DrawerHeader>
 
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-              <section aria-label="Barang adjustment">
-                <div className="mb-2 flex items-center justify-between gap-3">
-                  <h3 className="text-sm font-semibold text-[var(--primary)]">
+            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+              <section className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/50 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="flex items-center gap-2 font-bold uppercase tracking-wide text-[var(--primary)]">
+                    <Boxes
+                      size={15}
+                      aria-hidden="true"
+                      className="text-[var(--accent-strong)]"
+                    />
                     Barang
                   </h3>
                   <span className="text-xs tabular-nums text-[var(--muted)]">
                     {adjustment.items.length} barang
                   </span>
                 </div>
-                <div className="overflow-hidden rounded-xl border border-[var(--border)]">
-                  <table className="w-full table-fixed text-left">
-                    <thead className="bg-[var(--surface-muted)]">
+                <div className="mt-2 overflow-x-auto">
+                  <table className="w-full min-w-72 table-fixed text-left">
+                    <thead className="border-b border-[var(--border)]">
                       <tr>
-                        <th className="px-3 py-2.5 text-xs font-medium text-[var(--muted)]">
+                        <th className="py-2.5 pr-3 text-xs font-medium text-[var(--muted)]">
                           Nama barang
                         </th>
-                        <th className="w-28 px-3 py-2.5 text-right text-xs font-medium text-[var(--muted)]">
+                        <th className="w-28 py-2.5 text-right text-xs font-medium text-[var(--muted)]">
                           Perubahan
                         </th>
                       </tr>
@@ -126,7 +160,7 @@ export function StockAdjustmentDetailDrawer({
                         <tr>
                           <td
                             colSpan={2}
-                            className="px-3 py-6 text-center text-sm text-[var(--muted)]"
+                            className="py-6 text-center text-sm text-[var(--muted)]"
                           >
                             Tidak ada detail barang pada adjustment ini.
                           </td>
@@ -134,17 +168,22 @@ export function StockAdjustmentDetailDrawer({
                       ) : (
                         adjustment.items.map((item, index) => (
                           <tr key={item.id ?? `${item.itemId}-${index}`}>
-                            <td className="min-w-0 px-3 py-3">
-                              <p className="break-words text-sm font-medium text-[var(--primary)]">
+                            <td className="min-w-0 py-3 pr-3">
+                              <button
+                                type="button"
+                                onClick={() => openItemDetail(item.itemId)}
+                                aria-label={`Lihat detail item ${item.items?.name ?? item.itemId}`}
+                                className="block max-w-full break-words text-left text-sm font-medium text-[var(--accent-strong)] underline-offset-2 transition hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                              >
                                 {item.items?.name ?? item.itemId}
-                              </p>
+                              </button>
                               {item.items?.description && (
                                 <p className="mt-0.5 line-clamp-2 text-xs text-[var(--muted)]">
                                   {item.items.description}
                                 </p>
                               )}
                             </td>
-                            <td className="px-3 py-3 text-right">
+                            <td className="py-3 text-right">
                               <span
                                 className={`whitespace-nowrap text-sm font-semibold tabular-nums ${
                                   adjustment.type === 'receive'
@@ -167,37 +206,104 @@ export function StockAdjustmentDetailDrawer({
                 </div>
               </section>
 
-              <dl className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
-                <DetailRow
-                  icon={Landmark}
-                  label="Store ID"
-                  value={adjustment.storeId}
-                />
-                {adjustment.remarks?.trim() && (
-                  <DetailRow
-                    icon={FileText}
-                    label="Catatan"
-                    value={adjustment.remarks.trim()}
+              <section className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3">
+                <h3 className="flex items-center gap-2 font-bold uppercase tracking-wide text-[var(--primary)]">
+                  <FileText
+                    size={15}
+                    aria-hidden="true"
+                    className="text-[var(--accent-strong)]"
                   />
-                )}
-                <DetailRow
-                  icon={CalendarClock}
-                  label="Diperbarui"
-                  value={formatDate(adjustment.updatedAt)}
-                />
-              </dl>
+                  Informasi adjustment
+                </h3>
+                <dl className="mt-2 divide-y divide-[var(--border)]">
+                  <DetailRow
+                    icon={
+                      adjustment.type === 'receive'
+                        ? ArrowDownToLine
+                        : ArrowUpFromLine
+                    }
+                    label="Tipe"
+                    value={
+                      adjustment.type === 'receive'
+                        ? 'Stock masuk'
+                        : 'Stock keluar'
+                    }
+                  />
+                  {adjustment.remarks?.trim() && (
+                    <div className="py-3">
+                      <dt className="flex items-center gap-2 text-sm text-[var(--muted)]">
+                        <FileText size={14} aria-hidden="true" />
+                        Catatan
+                      </dt>
+                      <dd className="mt-1 whitespace-pre-wrap break-words text-left text-sm leading-5 text-[var(--primary)]">
+                        {adjustment.remarks.trim()}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </section>
+
+              <section className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3">
+                <h3 className="flex items-center gap-2 font-bold uppercase tracking-wide text-[var(--primary)]">
+                  <History
+                    size={15}
+                    aria-hidden="true"
+                    className="text-[var(--accent-strong)]"
+                  />
+                  Timeline
+                </h3>
+                <Timeline orientation="vertical" value={2} className="mt-3">
+                  <TimelineItem step={1}>
+                    <TimelineSeparator className="bg-[var(--border)]" />
+                    <TimelineIndicator className="border-[var(--accent-strong)] bg-[var(--surface-accent)]" />
+                    <TimelineHeader className="gap-1">
+                      <TimelineTitle className="text-[var(--primary)]">
+                        Dibuat
+                      </TimelineTitle>
+                      <TimelineDate
+                        dateTime={adjustment.createdAt}
+                        className="mb-0 mt-0.5 text-[var(--muted)]"
+                      >
+                        {formatDate(adjustment.createdAt)}
+                      </TimelineDate>
+                    </TimelineHeader>
+                    <TimelineContent className="flex items-center gap-2 text-[var(--muted)]">
+                      <CalendarClock size={14} aria-hidden="true" />
+                      Stock adjustment dibuat
+                    </TimelineContent>
+                  </TimelineItem>
+                  <TimelineItem step={2}>
+                    <TimelineSeparator className="bg-[var(--border)]" />
+                    <TimelineIndicator className="border-[var(--accent-strong)] bg-[var(--surface-accent)]" />
+                    <TimelineHeader className="gap-1">
+                      <TimelineTitle className="text-[var(--primary)]">
+                        Diperbarui
+                      </TimelineTitle>
+                      <TimelineDate
+                        dateTime={adjustment.updatedAt}
+                        className="mb-0 mt-0.5 text-[var(--muted)]"
+                      >
+                        {formatDate(adjustment.updatedAt)}
+                      </TimelineDate>
+                    </TimelineHeader>
+                    <TimelineContent className="text-[var(--muted)]">
+                      Informasi terakhir diperbarui
+                    </TimelineContent>
+                  </TimelineItem>
+                </Timeline>
+              </section>
             </div>
 
-            <DrawerFooter className="border-t border-[var(--border)]/70 px-5 py-4">
-              <div className="w-full [&>button]:w-full [&>button]:justify-center">
-                <AppButton
-                  variant="secondary"
-                  onClick={() => onOpenChange(false)}
-                >
-                  Tutup
-                </AppButton>
-              </div>
-            </DrawerFooter>
+            {viewingItem && (
+              <ItemDetailDrawer
+                item={viewingItem}
+                open
+                isMobile={isMobile}
+                onOpenChange={(isOpen) => {
+                  if (!isOpen) setViewingItem(null);
+                }}
+              />
+            )}
           </>
         )}
       </DrawerContent>

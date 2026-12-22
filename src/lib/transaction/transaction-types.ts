@@ -10,6 +10,12 @@ export type CreatePOSTransactionDto = {
   }>;
 };
 
+/** PATCH /api/v1/store/{storeId}/invoice/{salesInvoiceId} — request body */
+export type UpdateSalesInvoiceDto = {
+  customer?: string;
+  paymentMethod?: PaymentMethod;
+};
+
 /** GET /api/v1/store/{storeId}/transaction — list response */
 export type SalesInvoiceItem = {
   id: string;

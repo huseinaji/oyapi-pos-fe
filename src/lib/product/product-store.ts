@@ -7,8 +7,15 @@ import type {
   UpdateItemDto,
 } from '@/lib/product/product-types';
 import type { Product } from '@/types/inde';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { useMeQuery } from '@/lib/auth/auth-store';
+import { useItemCategoriesQuery } from '@/lib/product/item-categories-store';
 
 export const productQueryKeys = {
   all: ['products'] as const,
@@ -16,6 +23,8 @@ export const productQueryKeys = {
     [...productQueryKeys.all, 'sellable-items', storeId] as const,
   list: (storeId?: string, filters: ItemFilters = {}) =>
     [...productQueryKeys.all, 'list', storeId, filters] as const,
+  availableCashierSession: (storeId?: string, filters: ItemFilters = {}) =>
+    [...productQueryKeys.all, 'available-cashier-session', storeId, filters] as const,
   pages: (storeId?: string) =>
     [...productQueryKeys.all, 'page', storeId] as const,
   page: (
@@ -24,9 +33,19 @@ export const productQueryKeys = {
     limit: number,
     filters: ItemFilters,
   ) => [...productQueryKeys.pages(storeId), page, limit, filters] as const,
-  detail: (storeId: string | undefined, id: string) =>
-    [...productQueryKeys.all, 'detail', storeId, id] as const,
 };
+
+function invalidateProductQueries(queryClient: QueryClient, storeId?: string) {
+  const queryKeys = [
+    productQueryKeys.list(storeId),
+    productQueryKeys.pages(storeId),
+    productQueryKeys.sellableItems(storeId),
+  ];
+
+  for (const queryKey of queryKeys) {
+    void queryClient.invalidateQueries({ queryKey });
+  }
+}
 
 export function useProductsQuery(filters: ItemFilters = {}) {
   const storeId = useMeQuery().data?.store?.storeId;
@@ -35,6 +54,15 @@ export function useProductsQuery(filters: ItemFilters = {}) {
     queryFn: () => productsApi.list(storeId!, filters),
     enabled: Boolean(storeId),
   });
+}
+
+export function useAvailableCashierSessionItemQuery() {
+  const storeId = useMeQuery().data?.store?.storeId;
+  return useQuery({
+    queryKey: productQueryKeys.availableCashierSession(storeId),
+    queryFn: () => productsApi.availableCashierSessionItem(storeId!),
+    enabled: Boolean(storeId),
+  })
 }
 
 export function useProductsPageQuery(
@@ -50,15 +78,6 @@ export function useProductsPageQuery(
   });
 }
 
-export function useProductQuery(id: string) {
-  const storeId = useMeQuery().data?.store?.storeId;
-  return useQuery({
-    queryKey: productQueryKeys.detail(storeId, id),
-    queryFn: () => productsApi.get(storeId!, id),
-    enabled: Boolean(id && storeId),
-  });
-}
-
 export function useCreateProductMutation() {
   const queryClient = useQueryClient();
   const storeId = useMeQuery().data?.store?.storeId;
@@ -68,18 +87,7 @@ export function useCreateProductMutation() {
       if (!storeId) throw new Error('Select a store before creating products.');
       return productsApi.create(storeId, body);
     },
-    onSuccess: (item) => {
-      queryClient.setQueryData(productQueryKeys.detail(storeId, item.id), item);
-      void queryClient.invalidateQueries({
-        queryKey: productQueryKeys.list(storeId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: productQueryKeys.pages(storeId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: productQueryKeys.sellableItems(storeId),
-      });
-    },
+    onSuccess: () => invalidateProductQueries(queryClient, storeId),
   });
 }
 
@@ -92,18 +100,7 @@ export function useUpdateProductMutation() {
       if (!storeId) throw new Error('Select a store before updating products.');
       return productsApi.update(storeId, id, body);
     },
-    onSuccess: (item) => {
-      queryClient.setQueryData(productQueryKeys.detail(storeId, item.id), item);
-      void queryClient.invalidateQueries({
-        queryKey: productQueryKeys.list(storeId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: productQueryKeys.pages(storeId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: productQueryKeys.sellableItems(storeId),
-      });
-    },
+    onSuccess: () => invalidateProductQueries(queryClient, storeId),
   });
 }
 
@@ -116,27 +113,14 @@ export function useDeleteProductMutation() {
       if (!storeId) throw new Error('Select a store before deleting products.');
       return productsApi.remove(storeId, id);
     },
-    onSuccess: (_, id) => {
-      queryClient.removeQueries({
-        queryKey: productQueryKeys.detail(storeId, id),
-        exact: true,
-      });
-      void queryClient.invalidateQueries({
-        queryKey: productQueryKeys.list(storeId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: productQueryKeys.pages(storeId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: productQueryKeys.sellableItems(storeId),
-      });
-    },
+    onSuccess: () => invalidateProductQueries(queryClient, storeId),
   });
 }
 
 export const mapProduct = (item: ApiItem): Product => ({
   id: item.id,
   name: item.name,
+  imageFileId: item.imageFileId,
   imageUrl: item.imageUrl,
   category: item.category?.name ?? '',
   categoryId: item.categoryId ?? undefined,
@@ -150,13 +134,14 @@ export const mapProduct = (item: ApiItem): Product => ({
 
 const mapSellableProduct = (
   item: SellableItemResponse,
-  category?: Pick<ApiItem, 'category' | 'categoryId'>,
+  category?: { name: string },
 ): Product => ({
   id: item.id,
   name: item.name,
+  imageFileId: item.imageFileId,
   imageUrl: item.imageUrl,
-  category: category?.category?.name ?? '',
-  categoryId: category?.categoryId ?? undefined,
+  category: category?.name ?? '',
+  categoryId: item.categoryId ?? undefined,
   price: item.sellingPrice,
   stock: item.availableQty,
   description: item.description ?? '',
@@ -165,25 +150,42 @@ const mapSellableProduct = (
 
 export function usePosProductsQuery() {
   const storeId = useMeQuery().data?.store?.storeId;
+  const categoriesQuery = useItemCategoriesQuery();
   const query = useQuery({
     queryKey: productQueryKeys.sellableItems(storeId),
-    queryFn: async () => {
-      const [sellableItems, { rows: items }] = await Promise.all([
-        productsApi.listSellableItems(storeId!),
-        productsApi.list(storeId!),
-      ]);
-      const itemsById = new Map(items.map((item) => [item.id, item]));
-
-      return sellableItems.map((item) =>
-        mapSellableProduct(item, itemsById.get(item.id)),
-      );
-    },
+    queryFn: () => productsApi.listSellableItems(storeId!),
     enabled: Boolean(storeId),
     refetchOnWindowFocus: true,
   });
+  const categoryNames = useMemo(
+    () =>
+      new Map(
+        (categoriesQuery.data?.rows ?? []).map((category) => [
+          category.id,
+          category.name,
+        ]),
+      ),
+    [categoriesQuery.data?.rows],
+  );
+  const products = useMemo(
+    () =>
+      query.data?.map((item) =>
+        mapSellableProduct(
+          item,
+          item.categoryId
+            ? { name: categoryNames.get(item.categoryId) ?? '' }
+            : undefined,
+        ),
+      ) ?? [],
+    [categoryNames, query.data],
+  );
 
   return {
     ...query,
-    data: query.data ?? [],
+    isLoading: query.isLoading,
+    isError: query.isError,
+    error: query.error,
+    refetch: () => Promise.all([query.refetch(), categoriesQuery.refetch()]),
+    data: products,
   };
 }

@@ -84,7 +84,6 @@ export default function UsersPage() {
   const disableMemberMutation = useDisableStoreMemberMutation(storeId);
   const editMemberMutation = useEditStoreMemberMutation(storeId);
   const members = membersQuery.data?.rows ?? [];
-  console.log(members);
 
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
@@ -150,7 +149,6 @@ export default function UsersPage() {
     queryFn: () => usersApi.searchByUsername(debouncedAssignUsername),
     enabled: assignOpen && debouncedAssignUsername.length >= 3,
   });
-  console.log(usernameSearchQuery);
   const isUsernameSearchReady =
     normalizedAssignUsername.length >= 3 &&
     debouncedAssignUsername === normalizedAssignUsername;
@@ -342,13 +340,13 @@ export default function UsersPage() {
         header: 'Member',
         cell: ({ row }) => (
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-accent)] text-xs font-semibold text-[var(--accent)]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-accent)] text-xs font-semibold text-(--foreground)">
               {row.original.user.username.slice(0, 2).toUpperCase()}
             </div>
             <div className="flex items-center gap-2">
-              <span className="font-medium">{row.original.user.username}</span>
+              <span className="font-medium text-(--foreground)">{row.original.user.username}</span>
               {row.original.userId === currentUser?.sub && (
-                <span className="rounded-full bg-[var(--accent-strong)]/15 px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+                <span className="rounded-full bg-[var(--accent-strong)]/15 px-2 py-0.5 text-[10px] font-semibold text-([var(--accent)])">
                   You
                 </span>
               )}
@@ -361,7 +359,7 @@ export default function UsersPage() {
         id: 'email',
         header: 'Email',
         cell: ({ row }) => (
-          <span className="text-[var(--muted)]">{row.original.user.email}</span>
+          <span className="text-(--foreground)">{row.original.user.email}</span>
         ),
       },
       {
@@ -402,19 +400,19 @@ export default function UsersPage() {
             <div className="truncate text-sm font-semibold">
               {row.original.user.username}
               {row.original.userId === currentUser?.sub && (
-                <span className="ml-1.5 text-[10px] font-semibold text-[var(--accent)]">
+                <span className="ml-1.5 text-[10px] font-semibold text-sidebar-ring">
                   You
                 </span>
               )}
             </div>
-            <p className="truncate text-[11px] text-[var(--muted)]">
+            <p className="truncate text-[11px] text-(--muted)">
               {row.original.user.email}
             </p>
             <span
               className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
                 row.original.status === 'active'
-                  ? 'bg-[var(--surface-accent)] text-[var(--status-success)]'
-                  : 'bg-[var(--surface-muted)] text-[var(--muted)]'
+                  ? 'bg-(--surface-accent) text-(--status-success)'
+                  : 'bg-sidebar-accent text-(--muted)'
               }`}
             >
               {row.original.status}
@@ -457,7 +455,7 @@ export default function UsersPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Access control"
+        eyebrow="Administrasi"
         title="Store members"
         description="Manage the people who have access to the active store."
         action={
@@ -483,9 +481,10 @@ export default function UsersPage() {
       <SectionCard
         title="Team access"
         description="Store membership is separate from platform user accounts."
+        flush
       >
-        <div className="flex flex-col gap-3">
-          <label className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-sm">
+        <div className="flex flex-col gap-3 px-5 pb-4">
+          <label className="flex h-10 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15">
             <Search size={16} className="text-[var(--muted)]" />
             <input
               value={query}
@@ -506,10 +505,10 @@ export default function UsersPage() {
                   setRoleFilter(role);
                   setPagination((page) => ({ ...page, pageIndex: 0 }));
                 }}
-                className={`rounded-full px-4 py-2 text-sm font-medium capitalize transition active:scale-95 ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
                   roleFilter === role
                     ? 'bg-[var(--accent-strong)] text-[var(--card)]'
-                    : 'border border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:border-[var(--accent)]/40'
+                    : 'border border-[var(--border)] bg-[var(--card)] text-[var(--primary)] hover:bg-[var(--surface-muted)]'
                 }`}
               >
                 {role === 'all' ? 'All' : role.toUpperCase()}
@@ -519,7 +518,7 @@ export default function UsersPage() {
         </div>
 
         {membersQuery.isLoading && (
-          <div className="mt-6">
+          <div className="border-t border-[var(--border)]">
             <div className="hidden md:block">
               <TableSkeleton rows={6} cols={4} />
             </div>
@@ -530,7 +529,7 @@ export default function UsersPage() {
         )}
 
         {membersQuery.isError && (
-          <div className="mt-6 flex flex-col items-center gap-3 rounded-[12px] border border-[var(--status-danger)]/20 bg-[var(--status-danger)]/5 p-6 text-center">
+          <div className="flex flex-col items-center gap-3 border-t border-[var(--border)] px-5 py-10 text-center">
             <p className="text-sm font-medium text-[var(--status-danger)]">
               Failed to load store members:{' '}
               {extractApiError(membersQuery.error)}
@@ -561,7 +560,7 @@ export default function UsersPage() {
                 <UsersPagination table={table} />
               </>
             ) : (
-              <div className="mt-6 flex flex-col items-center justify-center rounded-[12px] border border-dashed border-[var(--border)] p-8 text-center">
+              <div className="flex flex-col items-center justify-center border-t border-[var(--border)] px-5 py-10 text-center">
                 <UserCircle2 className="mb-3 text-[var(--accent)]" size={28} />
                 <p className="font-medium">
                   {members.length === 0

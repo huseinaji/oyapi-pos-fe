@@ -4,6 +4,12 @@ function cn(...classes: (string | undefined | false | null)[]) {
   return classes.filter(Boolean).join(' ');
 }
 
+function hasHorizontalPadding(className?: string) {
+  return className
+    ?.split(/\s+/)
+    .some((token) => /^(?:!?)(?:px|pl|pr|ps|pe)-/.test(token));
+}
+
 function Table({ className, ...props }: React.ComponentProps<'table'>) {
   return (
     <div
@@ -70,7 +76,8 @@ function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
     <th
       data-slot="table-head"
       className={cn(
-        'h-10 px-3 text-left align-middle text-xs font-semibold uppercase tracking-wide text-[var(--muted)] [&:has([role=checkbox])]:pr-0',
+        'h-10 text-left align-middle text-xs font-semibold uppercase tracking-wide text-[var(--muted)] [&:has([role=checkbox])]:pr-0',
+        hasHorizontalPadding(className) ? '' : 'px-5',
         className,
       )}
       {...props}
@@ -83,7 +90,8 @@ function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
     <td
       data-slot="table-cell"
       className={cn(
-        'px-3 py-3 align-middle [&:has([role=checkbox])]:pr-0',
+        'py-3 align-middle [&:has([role=checkbox])]:pr-0',
+        hasHorizontalPadding(className) ? '' : 'px-5',
         className,
       )}
       {...props}

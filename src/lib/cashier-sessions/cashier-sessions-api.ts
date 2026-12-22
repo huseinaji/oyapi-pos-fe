@@ -1,5 +1,5 @@
-import { Api } from '../api';
-import { fetchAllPages, type PaginatedResponse } from '@/lib/api/pagination';
+import { Api, ApiError } from '../api';
+import type { PaginatedResponse } from '@/lib/api/pagination';
 import type {
   CashierOperator,
   CashierSession,
@@ -7,6 +7,7 @@ import type {
   CloseCashierSessionDto,
   OpenCashierSessionDto,
 } from './cashier-sessions-types';
+import type { CreatorApiType } from '../utils/types';
 
 type PosSessionItemResponse = {
   itemId: string;
@@ -30,6 +31,17 @@ type PosSessionItemResponse = {
   };
 };
 
+type PosSessionOperatorResponse = {
+  id?: string | number;
+  userId?: string | number;
+  sub?: string | number;
+  username?: string;
+  user?: {
+    id?: string | number;
+    username?: string;
+  } | null;
+};
+
 export type PosSessionResponse = {
   id: string;
   storeId: string;
@@ -42,13 +54,14 @@ export type PosSessionResponse = {
   status: string;
   createdAt: string;
   updatedAt: string;
-  createdBy: string;
+  createdBy: PosSessionOperatorResponse;
   openingCash?: number;
   actualCash?: number | null;
   remarks?: string | null;
   closedAt: string | null;
-  closedBy: string | null;
+  closedBy: PosSessionOperatorResponse | null;
   items: PosSessionItemResponse[];
+  creator: CreatorApiType,
 };
 
 type PosSessionFilters = {
@@ -69,10 +82,13 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 function mapOperator(value: unknown): CashierOperator {
   const raw = asRecord(value);
-  const id = raw.id ?? raw.userId ?? raw.sub ?? value;
+  const user = asRecord(raw.user);
+  const id = raw.id ?? raw.userId ?? raw.sub ?? user.id ?? value;
+  const username = raw.username ?? user.username;
   return {
     userId: typeof id === 'string' || typeof id === 'number' ? String(id) : '',
-    username: String(raw.username ?? raw.name ?? raw.email ?? 'Cashier'),
+    username:
+      typeof username === 'string' && username.trim() ? username : 'Cashier',
   };
 }
 
@@ -106,7 +122,7 @@ function mapSession(value: PosSessionResponse): CashierSession {
     storeId: value.storeId,
     status: isClosed ? 'CLOSED' : 'OPEN',
     openedAt: value.createdAt,
-    openedBy: mapOperator(value.createdBy),
+    openedBy: value.creator.username,
     ...(typeof value.openingCash === 'number'
       ? { openingCash: value.openingCash }
       : {}),
@@ -122,6 +138,18 @@ function mapSession(value: PosSessionResponse): CashierSession {
 }
 
 export const cashierSessionsApi = {
+  currentSession: async (storeId: string) => {
+    try {
+      const response = await Api.get<PosSessionResponse | null>(
+        `${sessionsPath(storeId)}/current-session`,
+      );
+      console.log('response', response);
+      return response.data ? mapSession(response.data) : null;
+    } catch (error) {
+      if (error instanceof ApiError && error.statusCode === 404) return null;
+      throw error;
+    }
+  },
   listPage: async (
     storeId: string,
     page: number,
@@ -136,14 +164,6 @@ export const cashierSessionsApi = {
       count: response.data.count,
       rows: response.data.rows.map(mapSession),
     };
-  },
-  list: async (storeId: string, filters: PosSessionFilters = {}) => {
-    const response = await fetchAllPages((page, limit) =>
-      Api.get<PaginatedResponse<PosSessionResponse>>(sessionsPath(storeId), {
-        params: { ...filters, page, limit },
-      }).then((result) => result.data),
-    );
-    return response.rows.map(mapSession);
   },
   open: (
     storeId: string,

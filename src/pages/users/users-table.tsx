@@ -19,14 +19,14 @@ export function UsersTable({
         table={desktopTable}
         onRowClick={onRowClick}
         emptyContent="No users found."
-        containerClassName="mt-4 hidden overflow-hidden rounded-[12px] border border-[var(--border)] md:block"
+        containerClassName="hidden overflow-x-auto border-t border-[var(--border)] md:block"
         rowClassName="transition-colors duration-200 hover:bg-[var(--surface-muted)]/50 focus-visible:bg-[var(--surface-muted)]/50"
       />
       <DataTable
         table={mobileTable}
         onRowClick={onRowClick}
         emptyContent="No users found."
-        containerClassName="mt-3 overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--card)] md:hidden"
+        containerClassName="overflow-x-auto border-t border-[var(--border)] md:hidden"
         tableClassName="table-fixed"
         rowClassName="transition-colors duration-200 hover:bg-[var(--surface-muted)]/60 focus-visible:bg-[var(--surface-muted)]/60"
       />

@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { ChevronDown } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  LogOut,
+  Moon,
+  Settings,
+  Store,
+} from 'lucide-react';
 import { navIcons, navItems } from '@/configs/navConfig';
 import type {
   MenuItem,
@@ -9,12 +16,25 @@ import type {
   NavItem,
 } from '@/configs/navConfig';
 import type { AuthUser } from '@/lib/auth/auth-store';
-import { useCashierSessionsQuery } from '@/lib/cashier-sessions/cashier-sessions-store';
+import { useLogoutMutation } from '@/lib/auth/auth-store';
+import { useCashierCurrentSessionQuery } from '@/lib/cashier-sessions/cashier-sessions-store';
 import { useGetCurrentStoreQuery } from '@/lib/stores/store-store';
 import { useSettingsStore } from '@/stores/settings-store';
+import { useUIStore } from '@/stores/ui-store';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuCheckboxItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Sidebar as ShadcnSidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -57,7 +77,7 @@ function isItemActive(item: MenuLeafSubItem, pathname: string): boolean {
 
 function isMenuItemActive(item: MenuItem, pathname: string): boolean {
   if (item.href) return isNavActive(item.href, pathname);
-  return item.childItems.some((child) =>
+  return (item.childItems ?? []).some((child) =>
     isSubGroup(child)
       ? child.childItems.some((leaf) => isItemActive(leaf, pathname))
       : isItemActive(child, pathname),
@@ -105,7 +125,7 @@ function SidebarSubItem({
               type="button"
               aria-expanded={expanded}
               onClick={() => setExpanded((value) => !value)}
-              className="w-full justify-between"
+              className="w-full justify-between data-active:hover:bg-[var(--surface-accent)] data-active:hover:text-[var(--accent)]"
             />
           }
           isActive={active}
@@ -148,7 +168,9 @@ function SidebarSubItem({
           />
         }
         isActive={active}
-        className={disabled ? 'cursor-not-allowed opacity-50' : undefined}
+        className={`data-active:hover:bg-[var(--surface-accent)] data-active:hover:text-[var(--accent)] ${
+          disabled ? 'cursor-not-allowed opacity-50' : ''
+        }`}
       >
         <span>{item.label}</span>
         {item.badge && (
@@ -170,8 +192,9 @@ function SidebarNavItem({
   item: MenuItem;
   context: NavigationContext;
 }) {
+  const childItems = item.childItems ?? [];
   const [expanded, setExpanded] = useState(() =>
-    item.childItems?.some((child) =>
+    childItems.some((child) =>
       isSubGroup(child)
         ? child.childItems.some((leaf) => isItemActive(leaf, context.pathname))
         : isItemActive(child, context.pathname),
@@ -210,7 +233,7 @@ function SidebarNavItem({
           isActive={active}
           tooltip={item.label}
           size="lg"
-          className={`gap-3 rounded-2xl px-3 py-3 text-sm [&_svg]:size-[18px] data-[active=true]:bg-[var(--canvas-soft)] data-[active=true]:text-[var(--muted)] ${
+          className={`gap-3 rounded-2xl px-3 py-3 text-sm [&_svg]:size-[18px] data-active:bg-[var(--canvas-soft)] data-active:text-[var(--muted)] data-active:hover:bg-[var(--surface-accent)] data-active:hover:text-[var(--accent)] ${
             disabled ? 'cursor-not-allowed opacity-50' : ''
           } group-data-[collapsible=icon]:h-10! group-data-[collapsible=icon]:w-10! group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:justify-center`}
         >
@@ -241,7 +264,7 @@ function SidebarNavItem({
         isActive={active}
         tooltip={item.label}
         size="lg"
-        className="gap-3 rounded-2xl px-3 py-3 text-sm [&_svg]:size-[18px] data-[active=true]:bg-[var(--canvas-soft)] data-[active=true]:text-[var(--muted)] group-data-[collapsible=icon]:h-10! group-data-[collapsible=icon]:w-10! group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:justify-center"
+        className="gap-3 rounded-2xl px-3 py-3 text-sm [&_svg]:size-[18px] data-active:bg-[var(--canvas-soft)] data-active:text-[var(--muted)] data-active:hover:bg-[var(--surface-accent)] data-active:hover:text-[var(--accent)] group-data-[collapsible=icon]:h-10! group-data-[collapsible=icon]:w-10! group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:justify-center"
       >
         <Icon size={18} aria-hidden="true" />
         <span className="group-data-[collapsible=icon]:hidden">
@@ -252,7 +275,7 @@ function SidebarNavItem({
           className={`ml-auto transition-transform ${expanded ? 'rotate-180' : ''}`}
         />
       </SidebarMenuButton>
-      {expanded && <NavSubItems items={item.childItems} context={context} />}
+      {expanded && <NavSubItems items={childItems} context={context} />}
     </SidebarMenuItem>
   );
 }
@@ -272,18 +295,41 @@ function visibleNavGroups(groups: NavItem[], currentUser: AuthUser | null) {
     .filter((group) => group.items.length > 0);
 }
 
+function ProfileAvatar({ username }: { username: string }) {
+  const initials = username
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase();
+
+  return (
+    <span
+      aria-hidden="true"
+      className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)]/20 text-sm font-semibold text-[var(--accent)]"
+    >
+      {initials}
+      <span className="absolute right-0 bottom-0 size-2.5 rounded-full border-2 border-[var(--card)] bg-[var(--status-success)]" />
+    </span>
+  );
+}
+
 export default function Sidebar({ currentUser }: SidebarProps) {
   const { pathname } = useLocation();
   const { isMobile, setOpenMobile, state } = useSidebar();
   const iconOnly = !isMobile && state === 'collapsed';
   const { settings } = useSettingsStore();
+  const theme = useUIStore((state) => state.theme);
+  const setTheme = useUIStore((state) => state.setTheme);
+  const logoutMutation = useLogoutMutation();
   const storeQuery = useGetCurrentStoreQuery();
-  const cashierSessionsQuery = useCashierSessionsQuery(
+  const cashierCurrentSessionQuery = useCashierCurrentSessionQuery(
     currentUser?.store?.storeId,
   );
-  const cashierSessionAvailable = Boolean(
-    cashierSessionsQuery.data?.some((session) => session.status === 'OPEN'),
-  );
+  const storeCode = storeQuery.data?.id ?? currentUser?.store?.storeId;
+  const cashierSessionAvailable =
+    cashierCurrentSessionQuery.data?.status === 'OPEN';
   const [collapsedNavGroups, setCollapsedNavGroups] = useState<string[]>([]);
   const groups = visibleNavGroups(navItems, currentUser);
   const context = {
@@ -291,6 +337,12 @@ export default function Sidebar({ currentUser }: SidebarProps) {
     cashierSessionAvailable,
     isMobile,
     setOpenMobile,
+  };
+  const closeMobileSidebar = () => {
+    if (isMobile) setOpenMobile(false);
+  };
+  const logout = () => {
+    void logoutMutation.mutateAsync();
   };
 
   const toggleNavGroup = (group: string) => {
@@ -327,7 +379,12 @@ export default function Sidebar({ currentUser }: SidebarProps) {
             <p className="truncate text-sm font-semibold">
               {storeQuery.data?.name ?? 'POS Studio'}
             </p>
-            <p className="truncate text-xs text-[var(--muted)]">POS</p>
+            <p
+              className="truncate text-xs text-[var(--muted)]"
+              title={storeCode ? `${storeCode} · POS` : 'POS'}
+            >
+              {storeCode ? `${storeCode} · POS` : 'POS'}
+            </p>
           </div>
         </div>
       </SidebarHeader>
@@ -349,7 +406,7 @@ export default function Sidebar({ currentUser }: SidebarProps) {
                     onClick={() => toggleNavGroup(groupLabel)}
                     aria-label={`Toggle ${groupLabel} navigation`}
                     aria-expanded={!groupCollapsed}
-                    className="flex w-full items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]"
+                    className="flex w-full items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)] transition-colors hover:bg-[var(--surface-accent)] hover:text-[var(--accent)]"
                   />
                 }
               >
@@ -387,6 +444,130 @@ export default function Sidebar({ currentUser }: SidebarProps) {
           );
         })}
       </SidebarContent>
+
+      {currentUser && (
+        <SidebarFooter className="border-t border-[var(--border)] p-3 group-data-[collapsible=icon]:p-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label="User menu"
+                  className="flex h-14 w-full min-w-0 items-center gap-3 rounded-xl border border-transparent px-2 text-left transition hover:border-[var(--border-strong)] hover:bg-[var(--surface-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!"
+                />
+              }
+            >
+              <ProfileAvatar username={currentUser.username} />
+              <span className="flex min-w-0 flex-1 flex-col group-data-[collapsible=icon]:hidden">
+                <span className="truncate text-sm font-semibold text-[var(--primary)]">
+                  {currentUser.username}
+                </span>
+                <span className="truncate text-xs text-[var(--muted)]">
+                  {currentUser.store?.role === 'admin' ? 'Admin' : 'Cashier'}
+                </span>
+              </span>
+              <ChevronUp
+                size={16}
+                aria-hidden="true"
+                className="shrink-0 text-[var(--muted)] group-data-[collapsible=icon]:hidden"
+              />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              side="top"
+              align="start"
+              sideOffset={8}
+              className="w-56 max-w-[calc(100vw-1rem)] rounded-2xl border border-[var(--border-strong)] bg-[var(--card)] p-2 text-[var(--foreground)] shadow-lg"
+            >
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="rounded-xl bg-[var(--surface-muted)] p-3 font-normal">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <ProfileAvatar username={currentUser.username} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm leading-tight font-semibold text-[var(--foreground)]">
+                        {currentUser.username}
+                      </p>
+                      <p className="mt-1 truncate text-xs leading-tight text-[var(--muted)]">
+                        {currentUser.email}
+                      </p>
+                      <div className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-lg bg-[var(--card)] px-2 py-1 text-xs text-[var(--foreground)]">
+                        <Store size={14} aria-hidden="true" />
+                        <span className="min-w-0 truncate">
+                          {storeQuery.data?.name ?? 'Store'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </DropdownMenuLabel>
+              </DropdownMenuGroup>
+
+              {currentUser.store?.role === 'admin' && (
+                <>
+                  <DropdownMenuSeparator className="my-1.5 h-px bg-[var(--border-strong)]" />
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem
+                      render={
+                        <Link to="/setting" onClick={closeMobileSidebar} />
+                      }
+                      className="min-h-10 gap-3 rounded-lg px-3 py-2 text-sm font-medium text-[var(--foreground)] [&_svg:not([class*='size-'])]:size-4"
+                    >
+                      <Settings
+                        aria-hidden="true"
+                        className="text-[var(--accent)]"
+                      />
+                      <span>User Settings</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </>
+              )}
+
+              <DropdownMenuItem
+                render={
+                  <Link to="/select-store" onClick={closeMobileSidebar} />
+                }
+                className="min-h-10 gap-3 rounded-lg px-3 py-2 text-sm font-medium text-[var(--foreground)] [&_svg:not([class*='size-'])]:size-4"
+              >
+                <Store aria-hidden="true" className="text-[var(--accent)]" />
+                <span>Manage Store</span>
+              </DropdownMenuItem>
+              <DropdownMenuCheckboxItem
+                checked={theme === 'dark'}
+                onCheckedChange={(checked) =>
+                  setTheme(checked ? 'dark' : 'light')
+                }
+                aria-label="Dark Mode"
+                className="min-h-10 gap-3 rounded-lg py-2 pr-3 pl-3 text-sm font-medium text-[var(--foreground)] [&_svg:not([class*='size-'])]:size-4 [&_[data-slot=dropdown-menu-checkbox-item-indicator]]:hidden"
+              >
+                <Moon aria-hidden="true" className="text-[var(--accent)]" />
+                <span>Dark Mode</span>
+                <span
+                  aria-hidden="true"
+                  className="ml-auto inline-flex h-5 w-9 items-center rounded-full border border-[var(--border-strong)] bg-[var(--canvas-soft)] p-0.5"
+                >
+                  <span
+                    className={`size-3.5 rounded-full transition-[background-color,transform] ${
+                      theme === 'dark'
+                        ? 'translate-x-4 bg-[var(--accent)]'
+                        : 'bg-(--muted)'
+                    }`}
+                  />
+                </span>
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuSeparator className="my-1.5 h-px bg-(--border-strong)" />
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={logout}
+                disabled={logoutMutation.isPending}
+                className="min-h-10 gap-3 hover:bg-(--status-danger)/10 rounded-lg px-3 py-2 text-[var(--status-danger)] font-medium"
+              >
+                <LogOut aria-hidden="true" />
+                <span>
+                  {logoutMutation.isPending ? 'Logging out…' : 'Logout'}
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </SidebarFooter>
+      )}
     </ShadcnSidebar>
   );
 }

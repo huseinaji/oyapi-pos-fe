@@ -46,7 +46,7 @@ export type SignupDto = {
   password: string;
 };
 
-export type ApiUserRole = 'ADMIN' | 'USER' | 'CASHIER';
+export type ApiUserRole = 'ADMIN' | 'USER';
 export type ApiUserStatus = 'ACTIVE' | 'INACTIVE';
 export type ApiStoreRole = 'admin' | 'cashier';
 

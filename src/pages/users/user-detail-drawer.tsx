@@ -25,19 +25,12 @@ import {
   DrawerTitle,
 } from '@/components/ui/drawer';
 import { FormField } from '@/components/layout/form-field';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { useIsMobile } from '@/hooks/use-mobile';
 import {
   STORE_MEMBER_ROLE_OPTIONS,
   type StoreMember,
 } from '@/lib/stores/store-types';
+import { AppSelect } from '@/components/ui/app-select';
 
 type UserDetailDrawerProps = {
   user: StoreMember | null;
@@ -218,34 +211,22 @@ export function UserDetailDrawer({
                       htmlFor="edit-store-member-role"
                       description="Only the member's store role can be changed."
                     >
-                      <Select
+                      <AppSelect
+                        id="edit-store-member-role"
                         value={selectedRole}
                         onValueChange={(value) => {
                           if (value === 'admin' || value === 'cashier') {
                             onRoleChange(value);
                           }
                         }}
-                      >
-                        <SelectTrigger
-                          id="edit-store-member-role"
-                          className="h-10 w-full"
-                          disabled={isUpdatingMember}
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent align="start">
-                          <SelectGroup>
-                            {STORE_MEMBER_ROLE_OPTIONS.map((role) => (
-                              <SelectItem
-                                key={role.value}
-                                value={role.value}
-                              >
-                                {role.label}
-                              </SelectItem>
-                            ))}
-                          </SelectGroup>
-                        </SelectContent>
-                      </Select>
+                        options={STORE_MEMBER_ROLE_OPTIONS.map((role) => ({
+                          value: String(role.value),
+                          label: String(role.label),
+                        }))}
+                        className="w-full [&>button]:h-9 [&>button]:min-h-0 [&>button]:rounded-[10px] [&>button]:border [&>button]:border-[var(--border)] [&>button]:bg-[var(--card)] [&>button]:px-3 [&>button]:py-1.5 [&>button]:hover:border-[var(--accent)]/50 [&>button]:hover:bg-[var(--surface-muted)]"
+                        compact
+                        floating
+                      />
                     </FormField>
                     <div className="flex justify-end">
                       <AppButton

@@ -5,6 +5,8 @@ import type {
   AssignStoreMemberDto,
   CreateStoreDto,
   EditStoreMemberDto,
+  StoreSettingsMutationDto,
+  UpdateStoreDto,
 } from './store-types';
 
 export const storeQueryKeys = {
@@ -15,7 +17,54 @@ export const storeMemberQueryKeys = {
   all: ['store-members'] as const,
   list: (storeId: string) => [...storeMemberQueryKeys.all, storeId] as const,
   getById: (id?: string) => ['store', id ?? 'inactive'] as const,
+  settings: (id?: string) => ['store-settings', id ?? 'inactive'] as const,
 };
+
+export function useStoreSettingsQuery(storeId: string | undefined) {
+  return useQuery({
+    queryKey: storeMemberQueryKeys.settings(storeId),
+    queryFn: () => {
+      if (!storeId) throw new Error('An active store is required.');
+      return StoreApi.getSettings(storeId);
+    },
+    enabled: Boolean(storeId),
+  });
+}
+
+export function useUpdateStoreMutation(storeId: string | undefined) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (body: UpdateStoreDto) => {
+      if (!storeId) throw new Error('An active store is required.');
+      return StoreApi.update(storeId, body);
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: storeMemberQueryKeys.getById(storeId),
+        }),
+        queryClient.invalidateQueries({ queryKey: authQueryKeys.me }),
+      ]);
+    },
+  });
+}
+
+export function useUpdateStoreSettingsMutation(storeId: string | undefined) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (body: StoreSettingsMutationDto) => {
+      if (!storeId) throw new Error('An active store is required.');
+      return StoreApi.updateSettings(storeId, body);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: storeMemberQueryKeys.settings(storeId),
+      });
+    },
+  });
+}
 
 export function useStoreMembersQuery(storeId: string | undefined) {
   return useQuery({

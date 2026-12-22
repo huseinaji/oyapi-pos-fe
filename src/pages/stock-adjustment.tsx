@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -36,6 +36,7 @@ import {
 } from '@tanstack/react-table';
 
 type DraftLine = {
+  id: number;
   itemId: string;
   quantity: string;
 };
@@ -57,7 +58,7 @@ function formatDate(value: string) {
 }
 
 function adjustmentTypeLabel(type: StockAdjustmentType) {
-  return type === 'receive' ? 'Stock masuk' : 'Stock keluar';
+  return type === 'receive' ? 'Masuk' : 'Keluar';
 }
 
 function isValidQuantity(value: string) {
@@ -90,13 +91,14 @@ export default function StockAdjustmentPage() {
     useState<StockAdjustmentType>('issue');
   const [remarks, setRemarks] = useState('');
   const [draftLines, setDraftLines] = useState<DraftLine[]>([]);
-  const [newItemId, setNewItemId] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | StockAdjustmentType>(
     'all',
   );
   const [pagination, setPagination] =
     useState<PaginationState>(INITIAL_PAGINATION);
+  const draftLineIdRef = useRef(0);
 
   useEffect(() => {
     setPagination((current) => ({ ...current, pageIndex: 0 }));
@@ -144,7 +146,7 @@ export default function StockAdjustmentPage() {
             <p className="max-w-40 truncate font-semibold text-[var(--primary)]">
               {row.original.id}
             </p>
-            <p className="mt-1 text-xs text-[var()]">
+            <p className="mt-1 text-xs text-[var(--muted)]">
               {row.original.items.length}{' '}
               {row.original.items.length === 1 ? 'item' : 'items'}
             </p>
@@ -187,28 +189,6 @@ export default function StockAdjustmentPage() {
         ),
       },
       {
-        id: 'items',
-        header: 'Barang',
-        enableSorting: false,
-        cell: ({ row }) => {
-          const firstItem = row.original.items[0];
-          const remainingItems = row.original.items.length - 1;
-
-          return (
-            <div className="max-w-48">
-              <p className="truncate text-sm font-medium text-[var(--primary)]">
-                {firstItem?.items?.name ?? firstItem?.itemId ?? '—'}
-              </p>
-              {remainingItems > 0 && (
-                <p className="mt-1 text-xs text-[var()]">
-                  +{remainingItems} barang lainnya
-                </p>
-              )}
-            </div>
-          );
-        },
-      },
-      {
         accessorKey: 'createdAt',
         header: () => <span className="block text-right">Tanggal</span>,
         enableSorting: false,
@@ -229,15 +209,11 @@ export default function StockAdjustmentPage() {
         header: 'Adjustment',
         enableSorting: false,
         cell: ({ row }) => {
-          const firstItem = row.original.items[0];
           const remainingItems = row.original.items.length - 1;
 
           return (
             <div className="min-w-0 overflow-hidden">
-              <p className="truncate text-sm font-semibold text-[var(--primary)]">
-                {firstItem?.items?.name ?? firstItem?.itemId ?? 'Adjustment'}
-              </p>
-              <p className="mt-0.5 truncate text-xs text-[var(--muted)]">
+              <p className="mt-0.5 truncate font-bold text-[var(--primary)]">
                 {row.original.id}
               </p>
               <p className="mt-0.5 truncate text-xs text-[var(--muted)]">
@@ -302,16 +278,23 @@ export default function StockAdjustmentPage() {
     getRowId: (adjustment) => adjustment.id,
     rowCount: filteredAdjustments.length,
   });
-  const selectedItemIds = new Set(draftLines.map((line) => line.itemId));
+  const selectedItemIds = new Set(
+    draftLines.map((line) => line.itemId).filter(Boolean),
+  );
   const hasInvalidQuantity = draftLines.some(
     (line) => !isValidQuantity(line.quantity),
   );
+  const hasUnselectedItem = draftLines.some((line) => !line.itemId);
+  const canAddDraftLine =
+    !productsQuery.isLoading &&
+    !productsQuery.isError &&
+    draftLines.length < products.length;
 
   const openCreateDialog = () => {
     setAdjustmentType('issue');
     setRemarks('');
     setDraftLines([]);
-    setNewItemId('');
+    setConfirming(false);
     setDialogOpen(true);
   };
 
@@ -323,42 +306,54 @@ export default function StockAdjustmentPage() {
   const closeCreateDialog = () => {
     if (createMutation.isPending) return;
     setDialogOpen(false);
+    setConfirming(false);
   };
 
   const addDraftLine = () => {
-    if (!newItemId || selectedItemIds.has(newItemId)) return;
-    setDraftLines((current) => [
-      ...current,
-      { itemId: newItemId, quantity: '1' },
-    ]);
-    setNewItemId('');
+    if (!canAddDraftLine) return;
+    const id = draftLineIdRef.current++;
+    setDraftLines((current) => [...current, { id, itemId: '', quantity: '1' }]);
   };
 
-  const updateDraftLine = (itemId: string, quantity: string) => {
+  const updateDraftLineItem = (lineId: number, itemId: string) => {
+    if (
+      draftLines.some((line) => line.id !== lineId && line.itemId === itemId)
+    ) {
+      return;
+    }
+
+    setDraftLines((current) =>
+      current.map((line) => (line.id === lineId ? { ...line, itemId } : line)),
+    );
+  };
+
+  const updateDraftLineQuantity = (lineId: number, quantity: string) => {
     setDraftLines((current) =>
       current.map((line) =>
-        line.itemId === itemId ? { ...line, quantity } : line,
+        line.id === lineId ? { ...line, quantity } : line,
       ),
     );
   };
 
-  const removeDraftLine = (itemId: string) => {
-    setDraftLines((current) =>
-      current.filter((line) => line.itemId !== itemId),
-    );
+  const removeDraftLine = (lineId: number) => {
+    setDraftLines((current) => current.filter((line) => line.id !== lineId));
   };
 
-  const submitAdjustment = async (event: FormEvent<HTMLFormElement>) => {
+  const requestAdjustmentConfirmation = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (draftLines.length === 0 || hasInvalidQuantity) {
+    if (draftLines.length === 0 || hasUnselectedItem || hasInvalidQuantity) {
       toast.error('Periksa detail penyesuaian', {
         description:
-          'Tambahkan minimal satu barang dan isi jumlah dengan bilangan bulat lebih dari nol.',
+          'Pilih barang pada setiap baris dan isi jumlah dengan bilangan bulat lebih dari nol.',
       });
       return;
     }
 
+    setConfirming(true);
+  };
+
+  const confirmStockAdjustment = async () => {
     try {
       const body = {
         type: adjustmentType,
@@ -371,6 +366,7 @@ export default function StockAdjustmentPage() {
 
       await createMutation.mutateAsync(body);
       setDialogOpen(false);
+      setConfirming(false);
       toast.success('Penyesuaian stok berhasil dibuat');
     } catch (error) {
       toast.error('Penyesuaian stok gagal dibuat', {
@@ -403,14 +399,15 @@ export default function StockAdjustmentPage() {
             ? `${adjustmentsQuery.data.count} catatan tersimpan`
             : 'Daftar perubahan stok toko'
         }
+        flush
       >
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
           <div className="flex flex-col gap-2 sm:flex-row">
             <label className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
               <Search
                 size={16}
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var()]"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"
               />
               <input
                 type="search"
@@ -418,7 +415,7 @@ export default function StockAdjustmentPage() {
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Cari barang atau catatan"
                 aria-label="Cari stock adjustment"
-                className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--card)] py-2.5 pl-9 pr-3 text-sm text-[var(--primary)] outline-none placeholder:text-[var()] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
+                className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--card)] py-2.5 pl-9 pr-3 text-sm text-[var(--primary)] outline-none placeholder:text-[var(--card-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
               />
             </label>
             <AppSelect
@@ -431,7 +428,7 @@ export default function StockAdjustmentPage() {
                 { value: 'receive', label: 'Stock masuk' },
                 { value: 'issue', label: 'Stock keluar' },
               ]}
-              className="w-full sm:w-40 "
+              className="w-full sm:w-40 [&>button]:h-10 [&>button]:min-h-0 [&>button]:rounded-[10px] [&>button]:border [&>button]:border-[var(--border)] [&>button]:bg-[var(--card)]"
               compact
               floating
               aria-label="Filter tipe adjustment"
@@ -510,13 +507,19 @@ export default function StockAdjustmentPage() {
               mobileTable={mobileTable}
               onRowClick={openAdjustmentDetails}
             />
-            <div className="px-3 md:px-4">
-              <div className="hidden md:block">
-                <TablePagination table={table} />
-              </div>
-              <div className="md:hidden">
-                <TablePagination table={mobileTable} />
-              </div>
+            <div className="hidden md:block">
+              <TablePagination
+                table={table}
+                itemLabel="adjustment"
+                itemLabelPlural="adjustments"
+              />
+            </div>
+            <div className="md:hidden">
+              <TablePagination
+                table={mobileTable}
+                itemLabel="adjustment"
+                itemLabelPlural="adjustments"
+              />
             </div>
           </>
         )}
@@ -525,226 +528,118 @@ export default function StockAdjustmentPage() {
       <AppDialog
         open={dialogOpen}
         onClose={closeCreateDialog}
-        title="Buat stock adjustment"
-        description="Catat pergerakan stok dan barang yang terdampak."
+        title={
+          confirming ? 'Konfirmasi perubahan stok' : 'Buat stock adjustment'
+        }
+        description={
+          confirming
+            ? 'Periksa kembali detail barang sebelum perubahan stok diterapkan.'
+            : 'Catat pergerakan stok dan barang yang terdampak.'
+        }
         size="lg"
       >
-        <form onSubmit={submitAdjustment} className="space-y-5">
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium text-[var(--primary)]">
-              Tipe adjustment
-            </legend>
-            <div className="grid grid-cols-2 gap-2">
-              {(['receive', 'issue'] as const).map((type) => {
-                const isSelected = adjustmentType === type;
-                const isReceive = type === 'receive';
-
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => setAdjustmentType(type)}
-                    className={`flex min-h-11 items-center justify-center gap-2 rounded-[10px] border px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
-                      isSelected
-                        ? 'border-[var(--accent)] bg-[var(--surface-accent)] text-[var(--accent)]'
-                        : 'border-[var(--border)] text-[var(--muted)] hover:bg-[var(--surface-muted)]'
-                    }`}
-                  >
-                    {isReceive ? (
-                      <ArrowDownToLine size={16} aria-hidden="true" />
-                    ) : (
-                      <ArrowUpFromLine size={16} aria-hidden="true" />
-                    )}
-                    {adjustmentTypeLabel(type)}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-2 text-xs text-[var()]">
-              {adjustmentType === 'receive'
-                ? 'Jumlah akan ditambahkan ke stok saat ini.'
-                : 'Jumlah akan dikurangi dari stok saat ini.'}
+        {confirming ? (
+          <div className="space-y-5">
+            <p className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3 text-sm leading-5 text-[var(--primary)]">
+              Perubahan ini akan langsung mengubah stok dan tersimpan sebagai
+              riwayat adjustment. Pastikan tipe, barang, dan jumlah sudah benar.
             </p>
-          </fieldset>
 
-          <div>
-            <label
-              htmlFor="adjustment-remarks"
-              className="mb-2 block text-sm font-medium text-[var(--primary)]"
+            <section
+              aria-labelledby="adjustment-confirmation-summary"
+              className="rounded-xl border border-[var(--border)] p-4"
             >
-              Catatan{' '}
-              <span className="font-normal text-[var()]">
-                (opsional)
-              </span>
-            </label>
-            <textarea
-              id="adjustment-remarks"
-              value={remarks}
-              onChange={(event) => setRemarks(event.target.value)}
-              rows={2}
-              maxLength={500}
-              placeholder="Contoh: hasil stock opname, barang rusak"
-              className="w-full resize-y rounded-[10px] border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm text-[var(--primary)] outline-none placeholder:text-[var()] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
-            />
-          </div>
-
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium text-[var(--primary)]">
-              Barang yang disesuaikan
-            </legend>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <AppSelect
-                value={newItemId}
-                onValueChange={setNewItemId}
-                options={products
-                  .filter((product) => !selectedItemIds.has(product.id))
-                  .map((product) => ({
-                    value: product.id,
-                    label: `${product.name} · Stok ${getStock(product)} ${product.uom}`,
-                  }))}
-                placeholder={
-                  productsQuery.isLoading
-                    ? 'Memuat barang…'
-                    : productsQuery.isError
-                      ? 'Daftar barang tidak tersedia'
-                      : products.length === 0
-                        ? 'Belum ada barang'
-                        : products.every((product) =>
-                              selectedItemIds.has(product.id),
-                            )
-                          ? 'Semua barang sudah ditambahkan'
-                          : 'Pilih barang untuk ditambahkan'
-                }
-                disabled={
-                  productsQuery.isLoading ||
-                  productsQuery.isError ||
-                  products.length === 0 ||
-                  products.every((product) => selectedItemIds.has(product.id))
-                }
-                className="min-w-0 flex-1"
-                compact
-                floating
-                aria-label="Pilih barang untuk adjustment"
-              />
-              <AppButton
-                variant="secondary"
-                onClick={addDraftLine}
-                disabled={!newItemId}
+              <h3
+                id="adjustment-confirmation-summary"
+                className="font-semibold text-[var(--primary)]"
               >
-                <Plus size={15} aria-hidden="true" />
-                <span className="ml-2">Tambah barang</span>
-              </AppButton>
-            </div>
-            {productsQuery.isError && (
-              <p
-                className="mt-2 text-sm text-[var(--status-danger)]"
-                role="alert"
-              >
-                Daftar barang gagal dimuat.{' '}
-                {productsQuery.error instanceof Error
-                  ? productsQuery.error.message
-                  : 'Coba muat ulang halaman.'}
-              </p>
-            )}
-
-            {draftLines.length === 0 ? (
-              <p className="mt-3 rounded-[10px] border border-dashed px-4 py-5 text-center text-sm text-[var(--muted)]">
-                Belum ada barang. Pilih barang di atas untuk memulai.
-              </p>
-            ) : (
-              <div className="mt-3 divide-y divide-[var(--border)] rounded-[10px] border border-[var(--border)]">
+                Ringkasan perubahan
+              </h3>
+              <dl className="mt-2 divide-y divide-[var(--border)]">
+                <div className="flex items-center justify-between gap-4 py-2.5">
+                  <dt className="text-sm text-[var(--muted)]">
+                    Tipe adjustment
+                  </dt>
+                  <dd className="text-right text-sm font-medium text-[var(--primary)]">
+                    Stock {adjustmentTypeLabel(adjustmentType).toLowerCase()}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-4 py-2.5">
+                  <dt className="text-sm text-[var(--muted)]">Jumlah barang</dt>
+                  <dd className="text-right text-sm font-medium text-[var(--primary)]">
+                    {draftLines.length}
+                  </dd>
+                </div>
+              </dl>
+              <ul className="mt-1 divide-y divide-[var(--border)] border-t border-[var(--border)]">
                 {draftLines.map((line) => {
                   const product = productsById.get(line.itemId);
                   if (!product) return null;
 
-                  const itemName = product.name;
-                  const itemUom = product.uom;
-
-                  const quantity = Number(line.quantity) || 0;
+                  const quantity = Number(line.quantity);
+                  const currentStock = getStock(product);
                   const afterStock =
-                    getStock(product) +
+                    currentStock +
                     (adjustmentType === 'receive' ? quantity : -quantity);
                   const hasNegativeBalance =
                     adjustmentType === 'issue' && afterStock < 0;
 
                   return (
-                    <div
-                      key={line.itemId}
-                      className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:flex-nowrap"
+                    <li
+                      key={line.id}
+                      className="flex items-start justify-between gap-4 py-3"
                     >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-[var(--primary)]">
-                          {itemName}
+                      <div className="min-w-0">
+                        <p className="break-words text-sm font-medium text-[var(--primary)]">
+                          {product.name}
                         </p>
-                        <p className="mt-0.5 text-xs text-[var()]">
-                          Stok {product ? getStock(product) : '—'} {itemUom}
-                          <span
-                            className={
-                              hasNegativeBalance
-                                ? 'text-[var(--status-danger)]'
-                                : ''
-                            }
-                          >
-                            {' '}
-                            → {product ? afterStock : '—'} {itemUom}
-                          </span>
+                        <p
+                          className={`mt-1 text-xs tabular-nums ${
+                            hasNegativeBalance
+                              ? 'text-[var(--status-danger)]'
+                              : 'text-[var(--muted)]'
+                          }`}
+                        >
+                          Stok {currentStock} → {afterStock} {product.uom}
                         </p>
                       </div>
-                      <label className="flex items-center gap-2 text-sm text-[var(--muted)]">
-                        <span className="sr-only">Jumlah {itemName}</span>
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          required
-                          value={line.quantity}
-                          onChange={(event) =>
-                            updateDraftLine(line.itemId, event.target.value)
-                          }
-                          className="w-24 rounded-[8px] border border-[var(--border)] bg-[var(--card)] px-2.5 py-2 text-right text-sm tabular-nums text-[var(--primary)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
-                          aria-invalid={!isValidQuantity(line.quantity)}
-                        />
-                        {itemUom}
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => removeDraftLine(line.itemId)}
-                        aria-label={`Hapus ${itemName}`}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[var()] transition hover:bg-[var(--status-danger)]/10 hover:text-[var(--status-danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                      <p
+                        className={`shrink-0 text-right text-sm font-semibold tabular-nums ${
+                          adjustmentType === 'receive'
+                            ? 'text-[var(--status-success)]'
+                            : 'text-[var(--status-danger)]'
+                        }`}
                       >
-                        <Trash2 size={16} aria-hidden="true" />
-                      </button>
-                    </div>
+                        {adjustmentType === 'receive' ? '+' : '−'}
+                        {quantity} {product.uom}
+                      </p>
+                    </li>
                   );
                 })}
-              </div>
-            )}
-          </fieldset>
-          <div className="flex flex-col-reverse justify-between gap-3 border-t border-[var(--border)] pt-4 sm:flex-row sm:items-center">
-            <p className="text-sm text-[var(--muted)]">
-              {draftLines.length} barang dipilih
-              {hasInvalidQuantity && (
-                <span className="mt-1 block text-xs text-[var(--status-danger)]">
-                  Jumlah harus berupa bilangan bulat lebih dari nol.
-                </span>
+              </ul>
+              {remarks.trim() && (
+                <p className="mt-3 break-words text-sm text-[var(--muted)]">
+                  <span className="font-medium text-[var(--primary)]">
+                    Catatan:
+                  </span>{' '}
+                  {remarks.trim()}
+                </p>
               )}
-            </p>
-            <div className="flex justify-end gap-2">
+            </section>
+
+            <div className="flex flex-col-reverse justify-end gap-2 border-t border-[var(--border)] pt-4 sm:flex-row">
               <AppButton
+                type="button"
                 variant="secondary"
-                onClick={closeCreateDialog}
+                onClick={() => setConfirming(false)}
                 disabled={createMutation.isPending}
               >
-                Batal
+                Kembali
               </AppButton>
               <AppButton
-                type="submit"
-                disabled={
-                  createMutation.isPending ||
-                  draftLines.length === 0 ||
-                  hasInvalidQuantity
-                }
+                type="button"
+                onClick={() => void confirmStockAdjustment()}
+                disabled={createMutation.isPending}
               >
                 {createMutation.isPending ? (
                   <>
@@ -752,16 +647,287 @@ export default function StockAdjustmentPage() {
                     <span className="ml-2">Menyimpan…</span>
                   </>
                 ) : (
-                  'Simpan adjustment'
+                  'Konfirmasi & simpan'
                 )}
               </AppButton>
             </div>
           </div>
-        </form>
+        ) : (
+          <form onSubmit={requestAdjustmentConfirmation} className="space-y-5">
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium text-[var(--primary)]">
+                Tipe adjustment
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {(['receive', 'issue'] as const).map((type) => {
+                  const isSelected = adjustmentType === type;
+                  const isReceive = type === 'receive';
+
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => setAdjustmentType(type)}
+                      className={`flex min-h-11 items-center justify-center gap-2 rounded-[10px] border px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                        isSelected
+                          ? 'border-[var(--accent)] bg-[var(--surface-accent)] text-[var(--accent)]'
+                          : 'border-[var(--border)] text-[var(--muted)] hover:bg-[var(--surface-muted)]'
+                      }`}
+                    >
+                      {isReceive ? (
+                        <ArrowDownToLine size={16} aria-hidden="true" />
+                      ) : (
+                        <ArrowUpFromLine size={16} aria-hidden="true" />
+                      )}
+                      {adjustmentTypeLabel(type)}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-xs text-[var(--muted)]">
+                {adjustmentType === 'receive'
+                  ? 'Jumlah akan ditambahkan ke stok saat ini.'
+                  : 'Jumlah akan dikurangi dari stok saat ini.'}
+              </p>
+            </fieldset>
+
+            <div>
+              <label
+                htmlFor="adjustment-remarks"
+                className="mb-2 block text-sm font-medium text-[var(--primary)]"
+              >
+                Catatan{' '}
+                <span className="font-normal text-[var(--muted)]">
+                  (opsional)
+                </span>
+              </label>
+              <textarea
+                id="adjustment-remarks"
+                value={remarks}
+                onChange={(event) => setRemarks(event.target.value)}
+                rows={2}
+                maxLength={500}
+                placeholder="Contoh: hasil stock opname, barang rusak"
+                className="w-full resize-y rounded-[10px] border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm text-[var(--primary)] outline-none placeholder:text-[var(--card-muted)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
+              />
+            </div>
+
+            <section
+              aria-labelledby="adjustment-items-title"
+              className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/30 p-3"
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3
+                  id="adjustment-items-title"
+                  className="text-sm font-semibold text-[var(--primary)]"
+                >
+                  Barang yang disesuaikan
+                </h3>
+                <AppButton
+                  type="button"
+                  variant="secondary"
+                  onClick={addDraftLine}
+                  disabled={!canAddDraftLine}
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  <span className="ml-2">Tambah barang</span>
+                </AppButton>
+              </div>
+
+              {productsQuery.isError && (
+                <p
+                  className="mb-3 text-sm text-[var(--status-danger)]"
+                  role="alert"
+                >
+                  Daftar barang gagal dimuat.{' '}
+                  {productsQuery.error instanceof Error
+                    ? productsQuery.error.message
+                    : 'Coba muat ulang halaman.'}
+                </p>
+              )}
+
+              {draftLines.length === 0 ? (
+                <p className="rounded-[10px] border border-dashed border-[var(--border)] px-4 py-5 text-center text-sm text-[var(--muted)]">
+                  {productsQuery.isLoading
+                    ? 'Memuat daftar barang…'
+                    : productsQuery.isError
+                      ? 'Daftar barang tidak tersedia.'
+                      : products.length === 0
+                        ? 'Belum ada barang yang dapat disesuaikan.'
+                        : 'Belum ada barang. Tekan Tambah barang untuk memulai.'}
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {draftLines.map((line, index) => {
+                    const product = productsById.get(line.itemId);
+                    const itemName = product?.name;
+                    const quantity = Number(line.quantity) || 0;
+                    const currentStock = product ? getStock(product) : 0;
+                    const afterStock =
+                      currentStock +
+                      (adjustmentType === 'receive' ? quantity : -quantity);
+                    const hasNegativeBalance =
+                      Boolean(product) &&
+                      adjustmentType === 'issue' &&
+                      afterStock < 0;
+                    const itemOptions = products
+                      .filter(
+                        (candidate) =>
+                          !selectedItemIds.has(candidate.id) ||
+                          candidate.id === line.itemId,
+                      )
+                      .map((candidate) => ({
+                        value: candidate.id,
+                        label: `${candidate.name} · Stok ${getStock(candidate)} ${candidate.uom}`,
+                      }));
+
+                    return (
+                      <div
+                        key={line.id}
+                        className="grid grid-cols-[minmax(0,1fr)_5.25rem_2.25rem] items-end gap-2 rounded-[10px] border border-[var(--border)] bg-[var(--card)] p-3"
+                      >
+                        <div className="min-w-0">
+                          <label
+                            className="mb-1.5 block text-sm font-medium text-[var(--primary)]"
+                            htmlFor={`adjustment-item-${line.id}`}
+                          >
+                            Barang {index + 1}{' '}
+                            <span className="text-[var(--status-danger)]">
+                              *
+                            </span>
+                          </label>
+                          <AppSelect
+                            id={`adjustment-item-${line.id}`}
+                            value={line.itemId}
+                            onValueChange={(value) =>
+                              updateDraftLineItem(line.id, value)
+                            }
+                            options={itemOptions}
+                            placeholder={
+                              productsQuery.isLoading
+                                ? 'Memuat barang…'
+                                : productsQuery.isError
+                                  ? 'Daftar barang tidak tersedia'
+                                  : 'Pilih barang'
+                            }
+                            disabled={
+                              productsQuery.isLoading ||
+                              productsQuery.isError ||
+                              products.length === 0
+                            }
+                            className="min-w-0 [&>button]:h-10 [&>button]:min-h-0 [&>button]:rounded-[10px] [&>button]:border [&>button]:border-[var(--border)] [&>button]:bg-[var(--surface-muted)]"
+                            compact
+                            floating
+                            aria-label={`Barang ${index + 1}`}
+                          />
+                          {product && (
+                            <p
+                              className={`mt-1.5 text-xs tabular-nums ${
+                                hasNegativeBalance
+                                  ? 'text-[var(--status-danger)]'
+                                  : 'text-[var(--muted)]'
+                              }`}
+                            >
+                              Stok {currentStock} → {afterStock} {product.uom}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="min-w-0">
+                          <label
+                            className="mb-1.5 block text-sm font-medium text-[var(--primary)]"
+                            htmlFor={`adjustment-quantity-${line.id}`}
+                          >
+                            Qty
+                            {product ? ` (${product.uom})` : ''}
+                            <span className="text-[var(--status-danger)]">
+                              {' '}
+                              *
+                            </span>
+                          </label>
+                          <input
+                            id={`adjustment-quantity-${line.id}`}
+                            type="number"
+                            min="1"
+                            step="1"
+                            required
+                            disabled={!product}
+                            value={line.quantity}
+                            onChange={(event) =>
+                              updateDraftLineQuantity(
+                                line.id,
+                                event.target.value,
+                              )
+                            }
+                            className="w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-2 text-right text-sm tabular-nums text-[var(--primary)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 disabled:cursor-not-allowed disabled:opacity-60"
+                            aria-invalid={!isValidQuantity(line.quantity)}
+                            aria-label={`Jumlah ${itemName ?? `barang ${index + 1}`}`}
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => removeDraftLine(line.id)}
+                          aria-label={
+                            itemName
+                              ? `Hapus ${itemName}`
+                              : `Hapus barang ${index + 1}`
+                          }
+                          className="mb-0.5 inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--status-danger)] transition hover:bg-[var(--status-danger)]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                        >
+                          <Trash2 size={16} aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <div className="flex flex-col-reverse justify-between gap-3 border-t border-[var(--border)] pt-4 sm:flex-row sm:items-center">
+              <p className="text-sm text-[var(--muted)]">
+                {selectedItemIds.size} barang dipilih
+                {hasUnselectedItem && (
+                  <span className="mt-1 block text-xs text-[var(--status-danger)]">
+                    Pilih barang untuk setiap baris.
+                  </span>
+                )}
+                {hasInvalidQuantity && (
+                  <span className="mt-1 block text-xs text-[var(--status-danger)]">
+                    Jumlah harus berupa bilangan bulat lebih dari nol.
+                  </span>
+                )}
+              </p>
+              <div className="flex justify-end gap-2">
+                <AppButton
+                  type="button"
+                  variant="secondary"
+                  onClick={closeCreateDialog}
+                  disabled={createMutation.isPending}
+                >
+                  Batal
+                </AppButton>
+                <AppButton
+                  type="submit"
+                  disabled={
+                    createMutation.isPending ||
+                    draftLines.length === 0 ||
+                    hasUnselectedItem ||
+                    hasInvalidQuantity
+                  }
+                >
+                  Simpan adjustment
+                </AppButton>
+              </div>
+            </div>
+          </form>
+        )}
       </AppDialog>
 
       <StockAdjustmentDetailDrawer
         adjustment={selectedAdjustment}
+        productsById={productsById}
         open={detailOpen}
         onOpenChange={setDetailOpen}
       />

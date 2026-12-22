@@ -1,36 +1,44 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Controller, useFieldArray, useForm } from 'react-hook-form';
+import { useEffect, useRef, useState } from 'react';
+import { FormProvider, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { useNavigate } from 'react-router';
 import {
+  Check,
   Search,
   Plus,
   Trash2,
   PencilLine,
   PackageOpen,
-  Save,
   RefreshCw,
-  Check,
   Eye,
   EyeOff,
   Image as ImageIcon,
-  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppButton } from '@/components/ui/app-button';
-import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog';
+import { AppDialog } from '@/components/ui/app-dialog';
 import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-} from '@/components/ui/drawer';
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { ConfirmDeleteDialog } from '@/components/ui/confirm-delete-dialog';
 import { PageHeader } from '@/components/ui/page-header';
 import { RowActions } from '@/components/ui/row-actions';
 import { SectionCard } from '@/components/ui/section-card';
-import { AppSelect } from '@/components/ui/app-select';
 import { TableSkeleton, CardGridSkeleton } from '@/components/ui/skeleton';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   getCoreRowModel,
   useReactTable,
@@ -39,28 +47,13 @@ import {
 } from '@tanstack/react-table';
 
 import { ApiError } from '@/lib/api';
-import type {
-  ApiItem,
-  CreateItemDto,
-  ItemType,
-  ItemUom,
-  ItemBundleComponentDto,
-  UpdateItemDto,
-} from '@/lib/product/product-types';
+import type { ApiItem } from '@/lib/product/product-types';
 import {
   ITEM_TYPE_LABELS,
   ITEM_TYPE_OPTIONS,
-  ITEM_UOM_LABELS,
-  ITEM_UOM_OPTIONS,
+  type ItemType,
 } from '@/lib/product/product-types';
 import { formatRp } from '@/lib/transaction-utils';
-import {
-  Field,
-  FieldContent,
-  FieldTitle,
-  FieldDescription,
-} from '@/components/ui/field';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   useCreateProductMutation,
   useDeleteProductMutation,
@@ -68,86 +61,35 @@ import {
   useProductsQuery,
   useUpdateProductMutation,
 } from '@/lib/product/product-store';
-import { FormField } from '@/components/layout/form-field';
-import { useItemCategoriesQuery } from '@/lib/product/item-categories-store';
+import {
+  useCreateItemCategoryMutation,
+  useItemCategoriesQuery,
+} from '@/lib/product/item-categories-store';
 import { ItemsPagination } from './items-pagination';
+import { ItemsTable } from './items-table';
+import { ProductImage } from '@/components/shared/product-image';
+import { fileStorageApi } from '@/lib/file-storage/file-storage-api';
+import { useIsMobile } from '@/hooks/use-mobile';
+import {
+  emptyItemForm,
+  formToDto,
+  formToUpdateDto,
+  itemToForm,
+  type ItemForm,
+  formatItemType,
+  formatUom,
+  inputClass,
+  itemSchema,
+} from './item-form-model';
+import { ItemFormDrawer } from './item-form-drawer';
 import { ItemDetailDrawer } from './item-detail-drawer';
-import { TransactionsTable } from '../transactions/transactions-table';
-
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-const itemSchema = z
-  .object({
-    name: z.string().trim().min(1, 'Item name is required.'),
-    imageUrl: z.string().optional(),
-    description: z.string(),
-    type: z.string().min(1, 'Item type is required.'),
-    categoryId: z.string().optional(),
-    uom: z.string().min(1, 'Unit of measure is required.'),
-    basePrice: z.number().min(0, 'Base price cannot be negative.'),
-    sellingPrice: z.number().positive('Selling price must be greater than 0.'),
-    isMaintainStock: z.boolean(),
-    initialStock: z.number().int().min(0, 'Initial stock cannot be negative.'),
-    itemComponents: z.array(
-      z.object({
-        componentItemId: z.string().min(1, 'Select a component item.'),
-        qty: z.number().min(1, 'Quantity must be at least 1.'),
-      }),
-    ),
-  })
-  .superRefine((form, context) => {
-    if (form.type !== 'item_bundle') return;
-
-    const selectedComponentIds = new Set<string>();
-    form.itemComponents.forEach((component, index) => {
-      if (!component.componentItemId) {
-        context.addIssue({
-          code: 'custom',
-          path: ['itemComponents', index, 'componentItemId'],
-          message: 'Select a component item.',
-        });
-      } else if (selectedComponentIds.has(component.componentItemId)) {
-        context.addIssue({
-          code: 'custom',
-          path: ['itemComponents', index, 'componentItemId'],
-          message: 'Each component item can only be added once.',
-        });
-      }
-      selectedComponentIds.add(component.componentItemId);
-    });
-  });
-
-type ItemForm = z.infer<typeof itemSchema>;
-
-const emptyForm: ItemForm = {
-  name: '',
-  imageUrl: '',
-  description: '',
-  type: ITEM_TYPE_OPTIONS[0],
-  categoryId: '',
-  uom: ITEM_UOM_OPTIONS[0],
-  basePrice: 0,
-  sellingPrice: 0,
-  isMaintainStock: false,
-  initialStock: 0,
-  itemComponents: [],
-};
-
-const ITEM_TYPE_DESCRIPTIONS: Record<ItemType, string> = {
-  finished_good: 'Ready to sell',
-  raw_material: 'Used in recipes',
-  item_bundle: 'Sold as a set',
-};
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function formatItemType(type: string): string {
-  return ITEM_TYPE_LABELS[type as ItemType] ?? type;
-}
 
 function getItemTypeBadgeClass(type: string): string {
   switch (type) {
@@ -162,58 +104,28 @@ function getItemTypeBadgeClass(type: string): string {
   }
 }
 
-function formatUom(uom: string): string {
-  return ITEM_UOM_LABELS[uom as ItemUom] ?? uom.toUpperCase();
-}
-
-function itemToForm(item: ApiItem): ItemForm {
-  return {
-    name: item.name,
-    imageUrl: item.imageUrl ?? '',
-    description: item.description ?? '',
-    type: item.type ?? ITEM_TYPE_OPTIONS[0],
-    categoryId: item.categoryId ?? '',
-    uom: item.uom,
-    basePrice: item.basePrice,
-    sellingPrice: item.sellingPrice,
-    isMaintainStock: item.isMaintainStock,
-    initialStock: 0,
-    itemComponents: (item.itemComponents ?? []).map(
-      ({ componentItemId, qty }) => ({ componentItemId, qty }),
-    ),
-  };
-}
-
-function formToDto(form: ItemForm): CreateItemDto {
-  return {
-    name: form.name.trim(),
-    ...(form.imageUrl?.trim() ? { imageUrl: form.imageUrl.trim() } : {}),
-    description: form.description.trim(),
-    type: form.type.trim(),
-    ...(form.categoryId ? { categoryId: form.categoryId } : {}),
-    uom: form.uom.trim(),
-    basePrice: form.basePrice,
-    sellingPrice: form.sellingPrice,
-    isMaintainStock: form.type === 'item_bundle' ? false : form.isMaintainStock,
-    ...(form.type === 'item_bundle'
-      ? {
-          itemComponents: form.itemComponents.map(
-            ({ componentItemId, qty }): ItemBundleComponentDto => ({
-              componentItemId,
-              qty,
-            }),
-          ),
-        }
-      : { initialStock: form.initialStock }),
-  };
-}
-
-function formToUpdateDto(form: ItemForm): UpdateItemDto {
-  const { initialStock: _initialStock, ...updateDto } = formToDto(form);
-  return {
-    ...updateDto,
-    imageUrl: form.imageUrl?.trim() ?? '',
-  };
+function renderItemThumbnail(
+  item: Pick<ApiItem, 'name' | 'imageFileId' | 'imageUrl'>,
+) {
+  return (
+    <div
+      data-slot="item-thumbnail"
+      className="relative h-12 w-16 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]"
+    >
+      <ImageIcon
+        aria-hidden="true"
+        className="absolute inset-0 m-auto size-5 text-(--muted)"
+      />
+      {(item.imageUrl || item.imageFileId) && (
+        <ProductImage
+          src={item.imageUrl ?? undefined}
+          fileId={item.imageFileId}
+          alt={item.name}
+          className="absolute inset-0 size-full object-cover"
+        />
+      )}
+    </div>
+  );
 }
 
 function extractApiError(err: unknown): string {
@@ -227,9 +139,10 @@ function extractApiError(err: unknown): string {
 // ---------------------------------------------------------------------------
 
 export default function ProductsPage() {
-  const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const [query, setQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [selectedType, setSelectedType] = useState<'all' | ItemType>('all');
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: 10,
@@ -240,59 +153,46 @@ export default function ProductsPage() {
     {
       ...(query.trim() ? { name: query.trim() } : {}),
       ...(selectedCategory !== 'All' ? { categoryId: selectedCategory } : {}),
+      ...(selectedType !== 'all' ? { type: selectedType } : {}),
     },
   );
   const componentItemsQuery = useProductsQuery({ type: 'raw_material' });
   const categoriesQuery = useItemCategoriesQuery();
+  const createCategoryMutation = useCreateItemCategoryMutation();
   const createProductMutation = useCreateProductMutation();
   const updateProductMutation = useUpdateProductMutation();
   const deleteProductMutation = useDeleteProductMutation();
   const items = productsQuery.data?.rows ?? [];
   const categories = categoriesQuery.data?.rows ?? [];
-  const rawMaterialItems = useMemo(
-    () => componentItemsQuery.data?.rows ?? [],
-    [componentItemsQuery.data?.rows],
-  );
+  const rawMaterialItems = componentItemsQuery.data?.rows ?? [];
   const isLoading = productsQuery.isLoading;
   const storeError = productsQuery.isError ? 'Failed to load items' : null;
 
   const [formOpen, setFormOpen] = useState(false);
-  const [showImageUrlInput, setShowImageUrlInput] = useState(false);
+  const [saveConfirmationOpen, setSaveConfirmationOpen] = useState(false);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const imageUploadRequestId = useRef(0);
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const editingItem = items.find((item) => item.id === editingId) ?? null;
+  const [viewingItem, setViewingItem] = useState<ApiItem | null>(null);
   const [deletingItem, setDeletingItem] = useState<ApiItem | null>(null);
-  const [detailItem, setDetailItem] = useState<ApiItem | null>(null);
-  const [detailOpen, setDetailOpen] = useState(false);
   const [formApiError, setFormApiError] = useState<string | null>(null);
+  const formMethods = useForm<ItemForm, unknown, ItemForm>({
+    resolver: zodResolver(itemSchema),
+    defaultValues: emptyItemForm,
+  });
   const {
-    register,
-    control,
     handleSubmit,
     reset,
     setValue,
     setError,
-    clearErrors,
-    watch,
-    formState: {
-      errors: formErrors,
-      isDirty: isFormDirty,
-      isSubmitting: isSaving,
-    },
-  } = useForm<ItemForm, unknown, ItemForm>({
-    resolver: zodResolver(itemSchema),
-    defaultValues: emptyForm,
-  });
-  const {
-    fields: componentFields,
-    append: appendComponent,
-    remove: removeComponent,
-  } = useFieldArray({ control, name: 'itemComponents' });
-  const imageUrl = watch('imageUrl');
-  const selectedItemType = watch('type');
-  const isBundle = selectedItemType === 'item_bundle';
-  const selectedComponents = watch('itemComponents');
+    formState: { isSubmitting: isSaving },
+  } = formMethods;
 
-  const handleImageFileChange = (
+  const handleImageFileChange = async (
     event: React.ChangeEvent<HTMLInputElement>,
   ) => {
     const file = event.target.files?.[0];
@@ -307,24 +207,36 @@ export default function ProductsPage() {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setValue('imageUrl', reader.result, {
-          shouldDirty: true,
-          shouldValidate: true,
+    const requestId = ++imageUploadRequestId.current;
+    setIsUploadingImage(true);
+    try {
+      const uploadedImage = await fileStorageApi.uploadImage(file);
+      if (requestId !== imageUploadRequestId.current) return;
+
+      setValue('imageFileId', uploadedImage.id, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+      setValue('imageUrl', uploadedImage.url, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+      toast.success('Item image uploaded');
+    } catch (error) {
+      if (requestId === imageUploadRequestId.current) {
+        toast.error('Unable to upload item image', {
+          description: extractApiError(error),
         });
       }
-    };
-    reader.onerror = () => toast.error('Unable to read the image file.');
-    reader.readAsDataURL(file);
+    } finally {
+      if (requestId === imageUploadRequestId.current) {
+        setIsUploadingImage(false);
+      }
+    }
   };
 
   // Unique categories derived from loaded items
-  const filterOptions = useMemo(
-    () => ['All', ...categories.map((category) => category.id)],
-    [categories],
-  );
+  const filterOptions = ['All', ...categories.map((category) => category.id)];
 
   const getCategoryName = (item: ApiItem) =>
     item.category?.name ??
@@ -334,6 +246,12 @@ export default function ProductsPage() {
   const pageSize = pagination.pageSize;
   const resetPage = () =>
     setPagination((current) => ({ ...current, pageIndex: 0 }));
+  const resetFilters = () => {
+    setQuery('');
+    setSelectedCategory('All');
+    setSelectedType('all');
+    resetPage();
+  };
   const totalItems = productsQuery.data?.count ?? 0;
   useEffect(() => {
     if (!productsQuery.data) return;
@@ -348,32 +266,36 @@ export default function ProductsPage() {
   // ---------------------------------------------------------------------------
 
   const openNew = () => {
+    imageUploadRequestId.current += 1;
+    setIsUploadingImage(false);
     setEditingId(null);
-    setShowImageUrlInput(false);
-    reset(emptyForm);
+    setSaveConfirmationOpen(false);
+    reset(emptyItemForm);
     setFormApiError(null);
     setFormOpen(true);
   };
 
   const openEdit = (item: ApiItem) => {
-    setDetailOpen(false);
+    imageUploadRequestId.current += 1;
+    setIsUploadingImage(false);
+    setViewingItem(null);
     setEditingId(item.id);
-    setShowImageUrlInput(
-      Boolean(item.imageUrl && !item.imageUrl.startsWith('data:')),
-    );
+    setSaveConfirmationOpen(false);
     reset(itemToForm(item));
     setFormApiError(null);
     setFormOpen(true);
   };
 
-  const openDetail = (item: ApiItem) => {
-    setDetailItem(item);
-    setDetailOpen(true);
+  const openView = (item: ApiItem) => {
+    setViewingItem(item);
   };
 
   const closeForm = () => {
+    imageUploadRequestId.current += 1;
+    setIsUploadingImage(false);
     setFormOpen(false);
     setEditingId(null);
+    setSaveConfirmationOpen(false);
     setFormApiError(null);
   };
 
@@ -387,12 +309,47 @@ export default function ProductsPage() {
     setDeletingItem(null);
   };
 
+  const closeCategoryDialog = () => {
+    setCategoryDialogOpen(false);
+    setNewCategoryName('');
+  };
+
+  const handleCreateCategory = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault();
+    const name = newCategoryName.trim();
+    if (!name) return;
+
+    try {
+      const category = await createCategoryMutation.mutateAsync({ name });
+      setValue('categoryId', category.id, { shouldDirty: true });
+      closeCategoryDialog();
+      toast.success('Item category created', { description: name });
+    } catch (error) {
+      toast.error('Unable to create item category', {
+        description: extractApiError(error),
+      });
+    }
+  };
+
   // ---------------------------------------------------------------------------
   // CRUD handlers
   // ---------------------------------------------------------------------------
 
-  const handleSave = async (formState: ItemForm) => {
-    setFormApiError(null);
+  const validateItemBeforeSave = (formState: ItemForm) => {
+    if (
+      !editingId &&
+      formState.type === 'finished_good' &&
+      formState.initialStock === undefined
+    ) {
+      setError('initialStock', {
+        type: 'manual',
+        message: 'Enter the initial stock for this finished good.',
+      });
+      return false;
+    }
+
     if (
       formState.type === 'item_bundle' &&
       formState.itemComponents.length === 0
@@ -401,8 +358,24 @@ export default function ProductsPage() {
         type: 'manual',
         message: 'Add at least one component item to this bundle.',
       });
-      return;
+      return false;
     }
+
+    return true;
+  };
+
+  const requestSaveConfirmation = (formState: ItemForm) => {
+    if (isUploadingImage) return;
+    setFormApiError(null);
+    if (validateItemBeforeSave(formState)) {
+      setSaveConfirmationOpen(true);
+    }
+  };
+
+  const handleSave = async (formState: ItemForm) => {
+    if (isUploadingImage) return;
+    setFormApiError(null);
+    if (!validateItemBeforeSave(formState)) return;
 
     try {
       const dto = formToDto(formState);
@@ -426,14 +399,21 @@ export default function ProductsPage() {
     }
   };
 
+  const confirmItemSave = () => {
+    setSaveConfirmationOpen(false);
+    void handleSubmit(handleSave)();
+  };
+
   const handleConfirmDelete = async () => {
     if (!deletingItem) return;
+    const shouldCloseForm = editingId === deletingItem.id;
     try {
       await deleteProductMutation.mutateAsync(deletingItem.id);
       toast.success('Product deleted', {
         description: `"${deletingItem.name}" removed from catalog.`,
       });
       closeDeleteConfirm();
+      if (shouldCloseForm) closeForm();
     } catch (err) {
       toast.error('Failed to delete product', {
         description: extractApiError(err),
@@ -450,10 +430,6 @@ export default function ProductsPage() {
         id: item.id,
         body: { status: nextStatus },
       });
-      console.log(item);
-      setDetailItem((current) =>
-        current?.id === item.id ? { ...current, status: nextStatus } : current,
-      );
       toast.success(
         nextStatus === 'active' ? 'Item enabled' : 'Item disabled',
         {
@@ -470,116 +446,114 @@ export default function ProductsPage() {
     }
   };
 
-  const desktopColumns = useMemo<ColumnDef<ApiItem>[]>(
-    () => [
-      {
-        accessorKey: 'name',
-        header: 'Name',
-        enableSorting: false,
-        cell: ({ row }) => (
-          <span className="max-w-0 truncate font-bold text-[var(--primary)]">
+  const desktopColumns: ColumnDef<ApiItem>[] = [
+    {
+      accessorKey: 'name',
+      header: 'Name',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <div className="flex min-w-0 items-center gap-3">
+          {renderItemThumbnail(row.original)}
+          <span className="min-w-0 truncate font-semibold text-[var(--primary)]">
             {row.original.name}
           </span>
-        ),
-      },
-      {
-        accessorFn: (item) => formatItemType(item.type ?? ''),
-        id: 'type',
-        header: 'Item type',
-        enableSorting: false,
-        cell: ({ row }) => (
-          <span
-            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${getItemTypeBadgeClass(row.original.type ?? '')}`}
-          >
-            {formatItemType(row.original.type ?? '')}
-          </span>
-        ),
-      },
-      {
-        accessorFn: (item) => getCategoryName(item),
-        id: 'category',
-        header: 'Category',
-        enableSorting: false,
-        cell: ({ row }) => (
-          <span className="block max-w-[12rem] truncate text-[var(--muted)]">
-            {getCategoryName(row.original)}
-          </span>
-        ),
-      },
-      {
-        accessorKey: 'uom',
-        header: 'UOM',
-        enableSorting: false,
-        cell: ({ row }) => (
-          <span className="text-[var(--muted)]">
-            {formatUom(row.original.uom)}
-          </span>
-        ),
-      },
-      {
-        accessorKey: 'sellingPrice',
-        header: 'Selling price',
-        enableSorting: false,
-        cell: ({ row }) => (
-          <span className="font-bold text-[var(--primary)]">
-            {formatRp(row.original.sellingPrice)}
-          </span>
-        ),
-      },
-      {
-        id: 'actions',
-        enableSorting: false,
-        cell: ({ row }) => (
-          <div onClick={(event) => event.stopPropagation()}>
-            <RowActions
-              label={`Actions for ${row.original.name}`}
-              actions={[
-                {
-                  label: 'Edit',
-                  icon: PencilLine,
-                  onClick: () => void openEdit(row.original),
-                },
-                {
-                  label:
-                    row.original.status?.toLowerCase() === 'inactive'
-                      ? 'Enable'
-                      : 'Disable',
-                  icon:
-                    row.original.status?.toLowerCase() === 'inactive'
-                      ? Eye
-                      : EyeOff,
-                  disabled: updateProductMutation.isPending,
-                  onClick: () => void handleToggleItemStatus(row.original),
-                },
-                {
-                  label: 'Delete',
-                  icon: Trash2,
-                  danger: true,
-                  onClick: () => openDeleteConfirm(row.original),
-                },
-              ]}
-            />
-          </div>
-        ),
-      },
-    ],
-    [
-      getCategoryName,
-      handleToggleItemStatus,
-      openDeleteConfirm,
-      openEdit,
-      pageSize,
-      pagination.pageIndex,
-      updateProductMutation.isPending,
-    ],
-  );
-  const mobileColumns = useMemo<ColumnDef<ApiItem>[]>(
-    () => [
-      {
-        accessorKey: 'name',
-        header: 'Product',
-        enableSorting: false,
-        cell: ({ row }) => (
+        </div>
+      ),
+    },
+    {
+      accessorFn: (item) => formatItemType(item.type ?? ''),
+      id: 'type',
+      header: 'Item type',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <span
+          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${getItemTypeBadgeClass(row.original.type ?? '')}`}
+        >
+          {formatItemType(row.original.type ?? '')}
+        </span>
+      ),
+    },
+    {
+      accessorFn: (item) => getCategoryName(item),
+      id: 'category',
+      header: 'Category',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <span className="block max-w-[12rem] truncate text-[var(--muted)]">
+          {getCategoryName(row.original)}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'uom',
+      header: 'UOM',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <span className="text-[var(--muted)]">
+          {formatUom(row.original.uom)}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'sellingPrice',
+      header: 'Selling price',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <span className="font-bold text-[var(--primary)]">
+          {formatRp(row.original.sellingPrice)}
+        </span>
+      ),
+    },
+    {
+      id: 'actions',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <div onClick={(event) => event.stopPropagation()}>
+          <RowActions
+            label={`Actions for ${row.original.name}`}
+            actions={[
+              {
+                label: 'View details',
+                icon: Eye,
+                onClick: () => openView(row.original),
+              },
+              {
+                label: 'Edit',
+                icon: PencilLine,
+                onClick: () => void openEdit(row.original),
+              },
+              {
+                label:
+                  row.original.status?.toLowerCase() === 'inactive'
+                    ? 'Enable'
+                    : 'Disable',
+                icon:
+                  row.original.status?.toLowerCase() === 'inactive'
+                    ? Eye
+                    : EyeOff,
+                disabled: updateProductMutation.isPending,
+                onClick: () => void handleToggleItemStatus(row.original),
+              },
+              {
+                label: 'Delete',
+                icon: Trash2,
+                danger: true,
+                onClick: () => openDeleteConfirm(row.original),
+              },
+            ]}
+          />
+        </div>
+      ),
+    },
+  ];
+  const mobileColumns: ColumnDef<ApiItem>[] = [
+    {
+      accessorKey: 'name',
+      header: 'Product',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <div className="flex min-w-0 items-center gap-3">
+          {renderItemThumbnail(row.original)}
           <div className="min-w-0 overflow-hidden">
             <p className="truncate text-sm font-semibold text-[var(--primary)]">
               {row.original.name}
@@ -589,31 +563,22 @@ export default function ProductsPage() {
               {getCategoryName(row.original)} · {formatUom(row.original.uom)}
             </p>
           </div>
-        ),
-      },
-      {
-        accessorKey: 'sellingPrice',
-        header: 'Price',
-        enableSorting: false,
-        cell: ({ row }) => (
-          <div className="overflow-hidden">
-            <p className="whitespace-nowrap text-sm font-semibold text-[var(--accent)]">
-              {formatRp(row.original.sellingPrice)}
-            </p>
-          </div>
-        ),
-      },
-    ],
-    [
-      getCategoryName,
-      handleToggleItemStatus,
-      openDeleteConfirm,
-      openEdit,
-      pageSize,
-      pagination.pageIndex,
-      updateProductMutation.isPending,
-    ],
-  );
+        </div>
+      ),
+    },
+    {
+      accessorKey: 'sellingPrice',
+      header: 'Price',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <div className="overflow-hidden">
+          <p className="whitespace-nowrap text-sm font-semibold text-[var(--accent)]">
+            {formatRp(row.original.sellingPrice)}
+          </p>
+        </div>
+      ),
+    },
+  ];
   const desktopTable = useReactTable({
     data: items,
     columns: desktopColumns,
@@ -654,34 +619,95 @@ export default function ProductsPage() {
       <SectionCard
         title="Catalog"
         description="Search, filter, and manage your product inventory."
+        flush
+        action={
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[var(--accent)] transition hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          >
+            <RefreshCw size={13} aria-hidden="true" />
+            <span>Reset filters</span>
+          </button>
+        }
       >
-        {/* Search + filter */}
-        <div className="flex flex-col gap-3">
-          <label className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-sm">
-            <Search size={16} className="text-[var(--muted)]" />
-            <input
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                resetPage();
-              }}
-              placeholder="Search by name…"
-              className="w-full bg-transparent outline-none"
-            />
-          </label>
+        <div className="flex flex-col gap-3 px-5 pb-4">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <label className="flex h-10 min-w-0 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15">
+              <Search size={16} className="shrink-0 text-[var(--muted)]" />
+              <input
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  resetPage();
+                }}
+                placeholder="Search by item name..."
+                aria-label="Search items"
+                className="min-w-0 w-full bg-transparent outline-none placeholder:text-[var(--muted)]"
+              />
+            </label>
 
-          <div className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <Select
+              value={selectedType}
+              onValueChange={(value) => {
+                if (
+                  value === 'all' ||
+                  value === 'raw_material' ||
+                  value === 'finished_good' ||
+                  value === 'item_bundle'
+                ) {
+                  setSelectedType(value);
+                  resetPage();
+                }
+              }}
+            >
+              <SelectTrigger
+                size="lg"
+                aria-label="Filter by item type"
+                className="w-full border-[var(--border)] bg-[var(--card)] px-3 text-[var(--primary)] transition-colors dark:bg-[var(--card)] hover:border-[var(--accent)] hover:bg-[var(--card)] hover:text-[var(--accent)] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/25 active:scale-[0.99] active:bg-[var(--card)] data-[popup-open]:border-[var(--accent)] data-[popup-open]:bg-[var(--card)] data-[popup-open]:ring-2 data-[popup-open]:ring-[var(--accent)]/20 disabled:cursor-not-allowed disabled:opacity-50 sm:w-44"
+              >
+                <SelectValue>
+                  {selectedType === 'all'
+                    ? 'All Types'
+                    : ITEM_TYPE_LABELS[selectedType]}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent className="rounded-2xl border border-[var(--accent)]/30 bg-[var(--card)] p-0 shadow-[0_12px_28px_rgba(31,77,58,0.16)] ring-0">
+                <SelectGroup>
+                  <SelectItem
+                    value="all"
+                    className="min-h-10 rounded-[10px] px-3 py-2 text-[var(--primary)] transition-colors data-[selected]:bg-[var(--accent)]/12 data-[selected]:text-[var(--accent)] data-[highlighted]:bg-[var(--accent)]/12 data-[highlighted]:text-[var(--accent)] focus:bg-[var(--accent)]/12 focus:text-[var(--accent)]"
+                  >
+                    All Types
+                  </SelectItem>
+                  {ITEM_TYPE_OPTIONS.map((type) => (
+                    <SelectItem
+                      key={type}
+                      value={type}
+                      className="min-h-10 rounded-[10px] px-3 py-2 text-[var(--primary)] transition-colors data-[selected]:bg-[var(--accent)]/12 data-[selected]:text-[var(--accent)] data-[highlighted]:bg-[var(--accent)]/12 data-[highlighted]:text-[var(--accent)] focus:bg-[var(--accent)]/12 focus:text-[var(--accent)]"
+                    >
+                      {ITEM_TYPE_LABELS[type]}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
             {filterOptions.map((cat) => (
               <button
+                type="button"
                 key={cat}
                 onClick={() => {
                   setSelectedCategory(cat);
                   resetPage();
                 }}
-                className={`shrink-0 rounded-full px-4 py-2 text-sm font-medium transition active:scale-95 ${
+                aria-pressed={selectedCategory === cat}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                   selectedCategory === cat
                     ? 'bg-[var(--accent-strong)] text-[var(--card)]'
-                    : 'border border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:border-[var(--accent)]/40'
+                    : 'border border-[var(--border)] bg-[var(--card)] text-[var(--primary)] hover:bg-[var(--surface-muted)]'
                 }`}
               >
                 {cat === 'All'
@@ -707,7 +733,7 @@ export default function ProductsPage() {
 
         {/* Error state */}
         {!isLoading && storeError && (
-          <div className="mt-6 flex flex-col items-center gap-3 rounded-[12px] border border-[var(--status-danger)]/20 bg-[var(--status-danger)]/5 p-6 text-center">
+          <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
             <p className="text-sm font-medium text-[var(--status-danger)]">
               Failed to load items. Please try again.
             </p>
@@ -725,10 +751,10 @@ export default function ProductsPage() {
           <>
             {items.length > 0 && (
               <div>
-                <TransactionsTable
+                <ItemsTable
                   desktopTable={desktopTable}
                   mobileTable={mobileTable}
-                  onRowClick={openDetail}
+                  onRowClick={openView}
                 />
 
                 <ItemsPagination
@@ -747,7 +773,7 @@ export default function ProductsPage() {
             )}
 
             {items.length === 0 && !isLoading && (
-              <div className="mt-6 flex flex-col items-center justify-center rounded-[12px] border border-dashed border-[var(--border)] p-8 text-center">
+              <div className="flex flex-col items-center justify-center border-t border-[var(--border)] px-6 py-10 text-center">
                 <PackageOpen className="mb-3 text-[var(--accent)]" size={28} />
                 <p className="font-medium">No items matched your search.</p>
                 <p className="mt-1 text-sm text-[var(--muted)]">
@@ -766,517 +792,134 @@ export default function ProductsPage() {
       </SectionCard>
 
       {/* Create / Edit drawer */}
-      <Drawer
-        open={formOpen}
+      <ItemDetailDrawer
+        item={viewingItem}
+        open={Boolean(viewingItem)}
+        isMobile={isMobile}
         onOpenChange={(open) => {
-          if (open) setFormOpen(true);
-          else closeForm();
+          if (!open) setViewingItem(null);
         }}
-        swipeDirection="right"
+        onEdit={openEdit}
+      />
+
+      <FormProvider {...formMethods}>
+        <ItemFormDrawer
+          open={formOpen}
+          editingId={editingId}
+          editingItem={editingItem}
+          isMobile={isMobile}
+          isSaving={isSaving}
+          isUploadingImage={isUploadingImage}
+          formApiError={formApiError}
+          categories={categories}
+          categoriesLoading={categoriesQuery.isLoading}
+          rawMaterialItems={rawMaterialItems}
+          componentItemsLoading={componentItemsQuery.isLoading}
+          componentItemsError={componentItemsQuery.isError}
+          onClose={closeForm}
+          onDelete={openDeleteConfirm}
+          onSubmit={(event) => {
+            void handleSubmit(requestSaveConfirmation)(event);
+          }}
+          onOpenCategory={() => setCategoryDialogOpen(true)}
+          onImageChange={handleImageFileChange}
+        />
+      </FormProvider>
+
+      <AlertDialog
+        open={saveConfirmationOpen}
+        onOpenChange={setSaveConfirmationOpen}
       >
-        <DrawerContent className="w-full md:w-[28rem]">
-          <DrawerHeader className="shrink-0 border-b border-[var(--border)] px-6 py-5 text-left">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-[0.16em] text-[var(--muted)]">
-                  {editingId ? 'Edit catalog' : 'Add to catalog'}
-                </p>
-                <DrawerTitle className="mt-1 text-lg font-bold text-[var(--primary)]">
-                  {editingId ? 'Edit item' : 'New item'}
-                </DrawerTitle>
-              </div>
-              <button
-                type="button"
-                onClick={closeForm}
-                disabled={isSaving}
-                aria-label="Close item form"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
-              >
-                <X size={16} />
-              </button>
+        <AlertDialogContent
+          size="sm"
+          className="w-[calc(100%-1rem)] gap-0 overflow-hidden rounded-[20px] p-0 data-[size=sm]:max-w-[560px] data-[size=sm]:sm:max-w-[560px] sm:w-full"
+        >
+          <AlertDialogHeader className="grid grid-cols-[56px_minmax(0,1fr)] grid-rows-none place-items-start gap-x-5 gap-y-0 p-7 text-left sm:text-left">
+            <div
+              aria-hidden="true"
+              className="grid size-14 shrink-0 place-items-center rounded-2xl bg-[var(--surface-accent)] text-[var(--primary)]"
+            >
+              <Check size={24} />
             </div>
-          </DrawerHeader>
-          <form
-            id="product-form"
-            className="flex min-h-0 flex-1 flex-col overflow-hidden"
-            onSubmit={(event) => {
-              void handleSubmit(handleSave)(event);
-            }}
-          >
-            <div className="grid min-h-0 flex-1 content-start gap-x-4 gap-y-3 overflow-y-auto px-6 py-5 sm:grid-cols-2 sm:gap-y-4">
-              {formApiError && (
-                <div className="rounded-[12px] border border-[var(--status-danger)]/20 bg-[var(--status-danger)]/5 p-3 text-sm text-[var(--status-danger)] sm:col-span-2">
-                  {formApiError}
-                </div>
-              )}
-              <FormField
-                label="Item name"
-                htmlFor="item-name"
-                required
-                error={formErrors.name?.message}
-                className="sm:col-span-2"
-              >
-                <input
-                  id="item-name"
-                  {...register('name')}
-                  placeholder="e.g. Caffè Latte"
-                  className={inputClass(!!formErrors.name)}
-                />
-              </FormField>
-
-              <fieldset className="space-y-1.5 sm:col-span-2">
-                <legend className="text-sm font-medium">
-                  Item type{' '}
-                  <span className="text-[var(--status-danger)]">*</span>
-                </legend>
-                <Controller
-                  name="type"
-                  control={control}
-                  render={({ field }) => (
-                    <div className="grid grid-cols-3 gap-2">
-                      {ITEM_TYPE_OPTIONS.map((type) => {
-                        const selected = field.value === type;
-                        return (
-                          <label
-                            key={type}
-                            className={`flex min-h-[3.25rem] cursor-pointer flex-col justify-center rounded-xl border px-2.5 py-2 transition-colors focus-within:ring-2 focus-within:ring-[var(--accent)] ${
-                              selected
-                                ? 'border-[var(--accent)] bg-[var(--surface-accent)]'
-                                : 'border-[var(--border)] bg-[var(--card)] hover:bg-[var(--surface-muted)]'
-                            }`}
-                          >
-                            <input
-                              type="radio"
-                              name={field.name}
-                              value={type}
-                              checked={selected}
-                              ref={selected ? field.ref : undefined}
-                              aria-invalid={Boolean(formErrors.type)}
-                              onChange={() => field.onChange(type)}
-                              onBlur={field.onBlur}
-                              className="sr-only"
-                            />
-                            <span className="flex items-center justify-between gap-1 text-[11px] font-semibold text-[var(--primary)]">
-                              {formatItemType(type)}
-                              {selected && (
-                                <Check
-                                  size={12}
-                                  className="shrink-0 text-[var(--accent-strong)]"
-                                />
-                              )}
-                            </span>
-                            <span className="mt-1 text-[10px] leading-tight text-[var(--muted)]">
-                              {ITEM_TYPE_DESCRIPTIONS[type]}
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
-                />
-                {formErrors.type?.message && (
-                  <p className="text-xs text-[var(--status-danger)]">
-                    {formErrors.type.message}
-                  </p>
-                )}
-              </fieldset>
-
-              <FormField label="Category">
-                <Controller
-                  name="categoryId"
-                  control={control}
-                  render={({ field }) => (
-                    <AppSelect
-                      value={field.value ?? ''}
-                      onValueChange={field.onChange}
-                      options={[
-                        { value: '', label: 'Uncategorized' },
-                        ...categories.map((category) => ({
-                          value: category.id,
-                          label: category.name,
-                        })),
-                      ]}
-                      className={selectClass()}
-                      disabled={categoriesQuery.isLoading}
-                    />
-                  )}
-                />
-              </FormField>
-
-              <FormField
-                label="Unit of measure"
-                required
-                error={formErrors.uom?.message}
-              >
-                <Controller
-                  name="uom"
-                  control={control}
-                  render={({ field }) => (
-                    <AppSelect
-                      value={field.value}
-                      onValueChange={field.onChange}
-                      options={[
-                        { value: '', label: 'Select UOM…', disabled: true },
-                        ...ITEM_UOM_OPTIONS.map((uom) => ({
-                          value: uom,
-                          label: formatUom(uom),
-                        })),
-                      ]}
-                      className={selectClass()}
-                    />
-                  )}
-                />
-              </FormField>
-
-              {isBundle && (
-                <div className="space-y-3 sm:col-span-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-medium">Bundle components</p>
-                      <p className="text-xs text-[var(--muted)]">
-                        Choose existing items and the quantity included in one
-                        bundle.
-                      </p>
-                    </div>
-                    <AppButton
-                      type="button"
-                      variant="secondary"
-                      onClick={() => {
-                        appendComponent({ componentItemId: '', qty: 1 });
-                        clearErrors('itemComponents');
-                      }}
-                      disabled={
-                        rawMaterialItems.length === 0 ||
-                        componentItemsQuery.isLoading
-                      }
-                    >
-                      <Plus size={13} />
-                      Add component
-                    </AppButton>
-                  </div>
-
-                  {formErrors.itemComponents?.message && (
-                    <p className="text-xs text-[var(--status-danger)]">
-                      {formErrors.itemComponents.message}
-                    </p>
-                  )}
-                  {componentItemsQuery.isError && (
-                    <p className="text-xs text-[var(--status-danger)]">
-                      Unable to load items for the bundle. Try again after
-                      reloading the catalog.
-                    </p>
-                  )}
-
-                  {componentFields.length > 0 && (
-                    <div className="space-y-1.5">
-                      {componentFields.map((component, index) => {
-                        const selectedId =
-                          selectedComponents[index]?.componentItemId;
-                        const existingComponent = items
-                          .find((item) => item.id === editingId)
-                          ?.itemComponents?.find(
-                            (itemComponent) =>
-                              itemComponent.componentItemId === selectedId,
-                          );
-                        const componentError =
-                          formErrors.itemComponents?.[index]?.componentItemId
-                            ?.message;
-                        const quantityError =
-                          formErrors.itemComponents?.[index]?.qty?.message;
-                        const componentOptions = rawMaterialItems
-                          .filter(
-                            (item) =>
-                              item.id === selectedId ||
-                              !selectedComponents.some(
-                                (selected, selectedIndex) =>
-                                  selectedIndex !== index &&
-                                  selected.componentItemId === item.id,
-                              ),
-                          )
-                          .map((item) => ({
-                            value: item.id,
-                            label: `${item.name} · ${formatItemType(item.type ?? '')}`,
-                          }));
-
-                        return (
-                          <div
-                            key={component.id}
-                            className="grid gap-2 rounded-xl border border-[var(--border)] p-3 sm:grid-cols-[minmax(0,1fr)_7rem_auto] sm:items-start"
-                          >
-                            <FormField
-                              label={`Component item ${index + 1}`}
-                              required
-                              error={componentError}
-                            >
-                              <Controller
-                                name={`itemComponents.${index}.componentItemId`}
-                                control={control}
-                                render={({ field }) => (
-                                  <AppSelect
-                                    value={field.value}
-                                    valueLabel={
-                                      existingComponent?.componentItem?.name
-                                        ? `${existingComponent.componentItem.name} · existing component`
-                                        : undefined
-                                    }
-                                    onValueChange={field.onChange}
-                                    placeholder={
-                                      componentItemsQuery.isLoading
-                                        ? 'Loading items…'
-                                        : componentOptions.length
-                                          ? 'Select an item'
-                                          : 'No component items available'
-                                    }
-                                    options={componentOptions}
-                                    disabled={
-                                      componentItemsQuery.isLoading ||
-                                      rawMaterialItems.length === 0
-                                    }
-                                    className={selectClass()}
-                                  />
-                                )}
-                              />
-                            </FormField>
-
-                            <FormField
-                              label="Quantity"
-                              required
-                              error={quantityError}
-                            >
-                              <Controller
-                                name={`itemComponents.${index}.qty`}
-                                control={control}
-                                render={({ field }) => (
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    step="any"
-                                    value={field.value}
-                                    onChange={(event) =>
-                                      field.onChange(Number(event.target.value))
-                                    }
-                                    className={inputClass(!!quantityError)}
-                                  />
-                                )}
-                              />
-                            </FormField>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                removeComponent(index);
-                                clearErrors('itemComponents');
-                              }}
-                              aria-label={`Remove component ${index + 1}`}
-                              className="mt-1 flex h-10 w-10 items-center justify-center rounded-xl text-[var(--status-danger)] transition hover:bg-[var(--status-danger)]/5 sm:mt-6"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <FormField
-                label="Base price"
-                error={formErrors.basePrice?.message}
-              >
-                <Controller
-                  name="basePrice"
-                  control={control}
-                  render={({ field }) => (
-                    <div className="relative">
-                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-[var(--muted)]">
-                        Rp
-                      </span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={field.value || ''}
-                        onChange={(event) =>
-                          field.onChange(Number(event.target.value))
-                        }
-                        placeholder="0"
-                        className={`${inputClass(!!formErrors.basePrice)} pl-9 text-right`}
-                      />
-                    </div>
-                  )}
-                />
-              </FormField>
-
-              <FormField
-                label="Selling price"
-                required
-                error={formErrors.sellingPrice?.message}
-              >
-                <Controller
-                  name="sellingPrice"
-                  control={control}
-                  render={({ field }) => (
-                    <div className="relative">
-                      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-[var(--muted)]">
-                        Rp
-                      </span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={field.value || ''}
-                        onChange={(event) =>
-                          field.onChange(Number(event.target.value))
-                        }
-                        placeholder="0"
-                        className={`${inputClass(!!formErrors.sellingPrice)} pl-9 text-right`}
-                      />
-                    </div>
-                  )}
-                />
-              </FormField>
-
-              {!isBundle && (
-                <Controller
-                  name="isMaintainStock"
-                  control={control}
-                  render={({ field }) => (
-                    <Field
-                      orientation="horizontal"
-                      className="items-start pt-2"
-                    >
-                      <Checkbox
-                        id="maintain-stock"
-                        name={field.name}
-                        checked={field.value}
-                        onBlur={field.onBlur}
-                        onCheckedChange={field.onChange}
-                      />
-                      <FieldContent>
-                        <FieldTitle>Is Maintain stock</FieldTitle>
-                        <FieldDescription className="text-[var()] text-xs">
-                          manage quantity on hand.
-                        </FieldDescription>
-                      </FieldContent>
-                    </Field>
-                  )}
-                />
-              )}
-              {!editingId && !isBundle && (
-                <FormField
-                  label="Opening stock"
-                  required
-                  error={formErrors.initialStock?.message}
-                >
-                  <Controller
-                    name="initialStock"
-                    control={control}
-                    render={({ field }) => (
-                      <input
-                        type="number"
-                        min={0}
-                        step={1}
-                        value={field.value || ''}
-                        onChange={(event) =>
-                          field.onChange(Number(event.target.value))
-                        }
-                        placeholder="0"
-                        className={inputClass(!!formErrors.initialStock)}
-                      />
-                    )}
-                  />
-                </FormField>
-              )}
-
-              <FormField label="Item image" className="sm:col-span-2">
-                <div className="flex items-center gap-3 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-muted)]/50 p-2.5">
-                  {imageUrl ? (
-                    <img
-                      src={imageUrl}
-                      alt="Item preview"
-                      className="h-12 w-12 shrink-0 rounded-lg border border-[var(--border)] object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[var(--primary-foreground)] text-[var(--primary)]">
-                      <ImageIcon size={18} />
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-medium text-[var(--primary)] transition hover:bg-[var(--surface-muted)]">
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleImageFileChange}
-                          className="sr-only"
-                        />
-                        Upload image
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShowImageUrlInput((current) => !current)
-                        }
-                        className="text-xs font-medium text-[var(--accent)] underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-                      >
-                        {showImageUrlInput ? 'Hide image URL' : 'Use image URL'}
-                      </button>
-                    </div>
-                    <p className="mt-1 text-[10px] text-[var(--muted)]">
-                      Max 1.5 MB. PNG or JPG.
-                    </p>
-                  </div>
-                </div>
-                {showImageUrlInput && (
-                  <input
-                    {...register('imageUrl')}
-                    type="text"
-                    inputMode="url"
-                    placeholder="Paste an image URL"
-                    className={inputClass(false)}
-                  />
-                )}
-              </FormField>
-
-              <FormField
-                label="Description"
-                htmlFor="item-description"
-                className="sm:col-span-2"
-              >
-                <textarea
-                  id="item-description"
-                  {...register('description')}
-                  rows={1}
-                  placeholder="Add a short description..."
-                  className={`${inputClass(false)} min-h-10 resize-y`}
-                />
-              </FormField>
+            <div className="flex min-w-0 flex-col gap-2">
+              <AlertDialogTitle className="text-xl font-semibold leading-7 text-[var(--primary)]">
+                {editingId ? 'Save changes?' : 'Create item?'}
+              </AlertDialogTitle>
+              <AlertDialogDescription className="text-left text-base leading-7 text-[var(--muted)]">
+                {editingId
+                  ? 'Your updates will be published directly to the item catalog and visible immediately.'
+                  : 'This item will be added to your catalog.'}
+              </AlertDialogDescription>
             </div>
-            <div className="flex shrink-0 justify-end gap-2 border-t border-[var(--border)] px-6 py-4">
-              <AppButton
-                variant="secondary"
-                onClick={closeForm}
-                disabled={isSaving}
-              >
-                Cancel
-              </AppButton>
-              <AppButton
-                variant="primary"
-                type="submit"
-                disabled={isSaving || (Boolean(editingId) && !isFormDirty)}
-              >
-                <Save size={14} />
-                <span className="ml-2">
-                  {isSaving
-                    ? 'Saving…'
-                    : editingId
-                      ? 'Save changes'
-                      : 'Create item'}
-                </span>
-              </AppButton>
-            </div>
-          </form>
-        </DrawerContent>
-      </Drawer>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="mx-0 mb-0 flex-row justify-end gap-3 rounded-none border-0 bg-[var(--surface-accent)]/30 p-5 sm:px-7">
+            <AlertDialogCancel
+              variant="ghost"
+              size="lg"
+              className="h-12 px-5 text-base font-semibold text-[var(--primary)]"
+            >
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              type="button"
+              onClick={confirmItemSave}
+              size="lg"
+              className="h-12 rounded-xl px-6 text-base font-semibold"
+              disabled={isSaving || isUploadingImage}
+            >
+              {editingId ? 'Save changes' : 'Create item'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AppDialog
+        open={categoryDialogOpen}
+        onClose={closeCategoryDialog}
+        title="New item category"
+        description="Add a category for items in this store."
+        size="sm"
+      >
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => void handleCreateCategory(event)}
+        >
+          <label className="text-sm font-medium" htmlFor="item-category-name">
+            Category name
+          </label>
+          <input
+            id="item-category-name"
+            autoFocus
+            required
+            maxLength={100}
+            value={newCategoryName}
+            onChange={(event) => setNewCategoryName(event.target.value)}
+            placeholder="e.g. Beverages"
+            className={inputClass(false)}
+          />
+          <div className="flex justify-end gap-2">
+            <AppButton
+              type="button"
+              variant="secondary"
+              onClick={closeCategoryDialog}
+              disabled={createCategoryMutation.isPending}
+            >
+              Cancel
+            </AppButton>
+            <AppButton
+              type="submit"
+              disabled={
+                !newCategoryName.trim() || createCategoryMutation.isPending
+              }
+            >
+              <Plus size={14} />
+              <span className="ml-2">
+                {createCategoryMutation.isPending ? 'Creating…' : 'Create'}
+              </span>
+            </AppButton>
+          </div>
+        </form>
+      </AppDialog>
 
       {/* Delete confirmation */}
       <ConfirmDeleteDialog
@@ -1286,18 +929,6 @@ export default function ProductsPage() {
         title="Delete product"
         description="Are you sure you want to delete this product from the catalog?"
         itemName={deletingItem?.name}
-      />
-      <ItemDetailDrawer
-        item={detailItem}
-        open={detailOpen}
-        onOpenChange={setDetailOpen}
-        onEdit={(item) => void openEdit(item)}
-        onToggleStatus={(item) => void handleToggleItemStatus(item)}
-        isUpdatingStatus={updateProductMutation.isPending}
-        onViewFull={(item) => {
-          setDetailOpen(false);
-          navigate(`/products/${item.id}`);
-        }}
       />
 
       {/* Mobile FAB */}
@@ -1310,20 +941,4 @@ export default function ProductsPage() {
       </button>
     </div>
   );
-}
-
-// ---------------------------------------------------------------------------
-// Sub-components
-// ---------------------------------------------------------------------------
-
-function inputClass(hasError: boolean) {
-  return `w-full rounded-[12px] border bg-[var(--surface-muted)] px-4 py-3 text-sm outline-none transition focus:ring-2 ${
-    hasError
-      ? 'border-[var(--status-danger)] focus:border-[var(--status-danger)] focus:ring-[var(--status-danger)]/15'
-      : 'border-[var(--border)] focus:border-[var(--accent)] focus:ring-[var(--accent)]/15'
-  }`;
-}
-
-function selectClass() {
-  return 'w-full rounded-[12px] bg-[var(--surface-muted)]';
 }

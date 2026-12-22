@@ -6,7 +6,7 @@ export const calculateTotals = (items: CartItem[]) => {
     (sum, item) => sum + item.price * item.quantity,
     0,
   );
-  const discount = subtotal > 100000 ? subtotal * 0.1 : 0;
+  const discount = 0; // belum ada flow untuk discount
   return { subtotal, discount, total: subtotal - discount };
 };
 type CartState = {

@@ -286,7 +286,7 @@ export default function TransactionsPage() {
         id: 'date',
         header: 'Date',
         cell: ({ row }) => (
-          <span className="text-[var(--muted)]">{row.original.date}</span>
+          <span className="text-(--muted)">{row.original.date}</span>
         ),
       },
       {
@@ -341,7 +341,7 @@ export default function TransactionsPage() {
                 {statusMobileIcon[row.original.status]}
               </span>
             </div>
-            <p className="mt-0.5 truncate text-[11px] text-[var(--muted)]">
+            <p className="mt-0.5 truncate text-[11px] text-(--muted)">
               {row.original.cashier} · {row.original.date}
             </p>
           </div>
@@ -443,7 +443,7 @@ export default function TransactionsPage() {
 
   if (transactionsQuery.isLoading) {
     return (
-      <p className="text-sm text-[var(--muted)]">Loading transactions...</p>
+      <p className="text-sm text-(--muted)">Loading transactions...</p>
     );
   }
 
@@ -479,12 +479,12 @@ export default function TransactionsPage() {
         <div className="flex flex-col gap-3 px-5 pb-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
             <label className="flex h-10 min-w-0 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15">
-              <Search size={16} className="text-[var(--muted)]" />
+              <Search size={16} className="text-(--muted)" />
               <input
                 value={filters.query}
                 onChange={(e) => updateFilter('query', e.target.value)}
                 placeholder="Search invoice, customer, or cashier…"
-                className="w-full min-w-0 bg-transparent outline-none placeholder:text-[var(--muted)]"
+                className="w-full min-w-0 bg-transparent outline-none placeholder:text-(--muted)"
               />
             </label>
 
@@ -515,7 +515,7 @@ export default function TransactionsPage() {
             <div className="space-y-4 border border-[var(--border)] rounded-lg bg-[var(--surface-muted)] p-4">
               {/* Date */}
               <div>
-                <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+                <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-(--muted)">
                   <CalendarRange size={12} /> Date range
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -528,7 +528,7 @@ export default function TransactionsPage() {
                       className={`rounded-full px-3 py-1.5 text-xs font-medium transition active:scale-95 ${
                         datePreset === preset.id
                           ? 'bg-[var(--accent-strong)] text-[var(--card)]'
-                          : 'border border-[var(--border)] bg-[var(--card)] text-[var(--muted)]'
+                          : 'border border-[var(--border)] bg-[var(--card)] text-(--muted)'
                       }`}
                     >
                       {preset.label}
@@ -555,7 +555,7 @@ export default function TransactionsPage() {
               {/* Status & Payment */}
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-(--muted)">
                     Status
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -566,7 +566,7 @@ export default function TransactionsPage() {
                         className={`rounded-full px-3 py-1.5 text-xs font-medium capitalize transition active:scale-95 ${
                           filters.status === status
                             ? 'bg-[var(--accent-strong)] text-[var(--card)]'
-                            : 'border border-[var(--border)] bg-[var(--card)] text-[var(--muted)]'
+                            : 'border border-[var(--border)] bg-[var(--card)] text-(--muted)'
                         }`}
                       >
                         {status}
@@ -575,7 +575,7 @@ export default function TransactionsPage() {
                   </div>
                 </div>
                 <div>
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-(--muted)">
                     Payment method
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -586,7 +586,7 @@ export default function TransactionsPage() {
                         className={`rounded-full px-3 py-1.5 text-xs font-medium uppercase transition active:scale-95 ${
                           filters.payment === method
                             ? 'bg-[var(--surface-accent)] text-[var(--accent)]'
-                            : 'border border-[var(--border)] bg-[var(--card)] text-[var(--muted)]'
+                            : 'border border-[var(--border)] bg-[var(--card)] text-(--muted)'
                         }`}
                       >
                         {method}
@@ -621,7 +621,7 @@ export default function TransactionsPage() {
           <div className="flex flex-col items-center justify-center border-t border-[var(--border)] px-5 py-10 text-center">
             <ReceiptText className="mb-3 text-[var(--accent)]" size={28} />
             <p className="font-medium">No transactions found on this page</p>
-            <p className="mt-1 text-sm text-[var(--muted)]">
+            <p className="mt-1 text-sm text-(--muted)">
               Try another page, search, or filter.
             </p>
             {activeFilterCount > 0 && (

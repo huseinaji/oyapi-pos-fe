@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { cashierSessionsApi } from './cashier-sessions-api';
+import type { PosSessionFilters } from './cashier-sessions-api';
 import type {
   CashierStockSnapshot,
   CloseCashierSessionDto,
@@ -15,7 +16,7 @@ export const cashierSessionQueryKeys = {
     storeId: string | undefined,
     page: number,
     limit: number,
-    filters: { status?: 'active' | 'closed' } = {},
+    filters: PosSessionFilters = {},
   ) =>
     [
       ...cashierSessionQueryKeys.list(storeId),
@@ -43,7 +44,7 @@ export function useCashierSessionsPageQuery(
   storeId: string | undefined,
   page: number,
   limit: number,
-  filters: { status?: 'active' | 'closed' } = {},
+  filters: PosSessionFilters = {},
   options: CashierSessionQueryOptions = {},
 ) {
   return useQuery({

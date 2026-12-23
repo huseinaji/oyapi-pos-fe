@@ -61,13 +61,17 @@ export type PosSessionResponse = {
   closedAt: string | null;
   closedBy: PosSessionOperatorResponse | null;
   items: PosSessionItemResponse[];
-  creator: CreatorApiType,
+  creator: CreatorApiType;
 };
 
-type PosSessionFilters = {
+export type PosSessionFilters = {
   createdBy?: string;
-  status?: 'active' | 'closed';
+  status?: 'opened' | 'active' | 'closed';
   closedBy?: string;
+  dateRange?: 'today' | 'last30days' | 'custom';
+  timezone?: string;
+  startDate?: string;
+  endDate?: string;
 };
 
 function sessionsPath(storeId: string): string {

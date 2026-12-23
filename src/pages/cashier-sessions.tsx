@@ -12,7 +12,6 @@ import {
 import { toast } from 'sonner';
 import { AppButton } from '@/components/ui/app-button';
 import { AppDialog } from '@/components/ui/app-dialog';
-import { Input } from '@/components/ui/input';
 import { AppSelect } from '@/components/ui/app-select';
 import { PageHeader } from '@/components/ui/page-header';
 import { SectionCard } from '@/components/ui/section-card';
@@ -49,25 +48,35 @@ type OpeningStockRow = {
   quantity: string;
 };
 
-type SessionStatusFilter = 'all' | 'active' | 'closed';
+type AdvancedStatusFilter = 'all' | 'opened' | 'active' | 'closed';
 
-const SESSION_STATUS_OPTIONS: {
-  value: SessionStatusFilter;
-  label: string;
-}[] = [
-  { value: 'all', label: 'Semua' },
-  { value: 'active', label: 'Aktif' },
-  { value: 'closed', label: 'Ditutup' },
-];
+type DatePreset = 'all' | 'today' | 'week' | 'month' | 'custom';
 
 const DEFAULT_OPENING_CASH = 150_000;
-const OPENING_CASH_PRESETS = [0, 100_000, 150_000, 300_000, 500_000] as const;
+const OPENING_CASH_PRESETS = [100_000, 150_000, 300_000, 500_000] as const;
 
 function formatDate(value?: string): string {
   if (!value) return '—';
   return new Intl.DateTimeFormat('id-ID', {
     dateStyle: 'medium',
     timeStyle: 'short',
+  }).format(new Date(value));
+}
+
+function formatDateOnly(value?: string): string {
+  if (!value) return '—';
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(value));
+}
+
+function formatTimeOnly(value?: string): string {
+  if (!value) return '—';
+  return new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
   }).format(new Date(value));
 }
 
@@ -89,7 +98,17 @@ export default function CashierSessionsPage() {
   const currentStoreQuery = useGetCurrentStoreQuery();
   const [sessionSearch, setSessionSearch] = useState('');
   const [sessionStatusFilter, setSessionStatusFilter] =
-    useState<SessionStatusFilter>('all');
+    useState<AdvancedStatusFilter>('all');
+  const [createdByFilter, setCreatedByFilter] = useState('');
+  const [closedByFilter, setClosedByFilter] = useState('');
+  const [remarksFilter, setRemarksFilter] = useState('');
+  const [openingCashFilter, setOpeningCashFilter] = useState('');
+  const [actualCashFilter, setActualCashFilter] = useState('');
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [customDateRange, setCustomDateRange] = useState({
+    from: '',
+    to: '',
+  });
   const [sessionPagination, setSessionPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: 10,
@@ -97,8 +116,68 @@ export default function CashierSessionsPage() {
   const normalizedSessionSearch = sessionSearch.trim().toLowerCase();
   const isSearchingSessions = Boolean(normalizedSessionSearch);
   const availableCashierSessionItem = useAvailableCashierSessionItemQuery();
-  const sessionFilters =
-    sessionStatusFilter === 'all' ? {} : { status: sessionStatusFilter };
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const sessionFilters = useMemo(() => {
+    const dateFilters =
+      datePreset === 'today'
+        ? { dateRange: 'today' as const, timezone }
+        : datePreset === 'month'
+          ? { dateRange: 'last30days' as const, timezone }
+          : datePreset === 'week'
+            ? {
+                dateRange: 'custom' as const,
+                timezone,
+                startDate: '',
+                endDate: '',
+              }
+            : datePreset === 'custom' &&
+                customDateRange.from &&
+                customDateRange.to
+              ? {
+                  dateRange: 'custom' as const,
+                  timezone,
+                  startDate: customDateRange.from,
+                  endDate: customDateRange.to,
+                }
+              : {};
+
+    if (datePreset === 'week') {
+      const start = new Date();
+      start.setDate(start.getDate() - 6);
+      return {
+        ...(sessionStatusFilter === 'all'
+          ? {}
+          : { status: sessionStatusFilter }),
+        ...(createdByFilter.trim()
+          ? { createdBy: createdByFilter.trim() }
+          : {}),
+        ...(closedByFilter.trim() ? { closedBy: closedByFilter.trim() } : {}),
+        dateRange: 'custom' as const,
+        timezone,
+        startDate: start.toISOString().slice(0, 10),
+        endDate: new Date().toISOString().slice(0, 10),
+      };
+    }
+
+    return {
+      ...(sessionStatusFilter === 'all' ? {} : { status: sessionStatusFilter }),
+      ...(createdByFilter.trim() ? { createdBy: createdByFilter.trim() } : {}),
+      ...(closedByFilter.trim() ? { closedBy: closedByFilter.trim() } : {}),
+      ...dateFilters,
+    };
+  }, [
+    actualCashFilter,
+    closedByFilter,
+    createdByFilter,
+    customDateRange,
+    datePreset,
+    openingCashFilter,
+    sessionStatusFilter,
+    timezone,
+  ]);
+  useEffect(() => {
+    setSessionPagination((current) => ({ ...current, pageIndex: 0 }));
+  }, [sessionFilters]);
   const sessionsQuery = useCashierSessionsPageQuery(
     storeId,
     sessionPagination.pageIndex + 1,
@@ -152,8 +231,9 @@ export default function CashierSessionsPage() {
   const sessionListIsLoading = sessionsQuery.isLoading;
   const sessionListIsError = sessionsQuery.isError;
   const sessionListHasData = sessionsQuery.data !== undefined;
-  const hasSessionFilters =
-    isSearchingSessions || sessionStatusFilter !== 'all';
+  const advancedFilterCount =
+    (sessionStatusFilter !== 'all' ? 1 : 0) + (datePreset !== 'all' ? 1 : 0);
+  const hasSessionFilters = isSearchingSessions || advancedFilterCount > 0;
   const activeSession = activeSessionQuery.data ?? undefined;
   const transactionsQuery = useTransactionsQuery(
     { posSessionId: activeSession?.id },
@@ -281,6 +361,13 @@ export default function CashierSessionsPage() {
   const resetSessionFilters = () => {
     setSessionSearch('');
     setSessionStatusFilter('all');
+    setCreatedByFilter('');
+    setClosedByFilter('');
+    setRemarksFilter('');
+    setOpeningCashFilter('');
+    setActualCashFilter('');
+    setDatePreset('all');
+    setCustomDateRange({ from: '', to: '' });
     setSessionPagination((current) => ({ ...current, pageIndex: 0 }));
   };
   const sessionColumns = useMemo<ColumnDef<CashierSession>[]>(
@@ -288,57 +375,56 @@ export default function CashierSessionsPage() {
       {
         accessorFn: (session) => session.openedAt,
         id: 'openedAt',
-        header: 'Opened',
-        cell: ({ row }) => formatDate(row.original.openedAt),
+        header: 'Dibuka',
+        cell: ({ row }) => (
+          <div className="min-w-32">
+            <p className="font-bold text-primary">
+              {formatDateOnly(row.original.openedAt)}
+            </p>
+            <p className="mt-0.5 whitespace-nowrap text-xs text-(--muted)">
+              {formatTimeOnly(row.original.openedAt)} · {row.original.openedBy}
+            </p>
+          </div>
+        ),
       },
       {
-        accessorFn: (session) => session.openedBy,
-        id: 'openedBy',
-        header: 'Opened by',
-        cell: ({ row }) => row.original.openedBy,
+        accessorFn: (session) => session.closedAt ?? '',
+        id: 'closedAt',
+        header: 'Ditutup',
+        cell: ({ row }) =>
+          row.original.closedAt ? (
+            <div className="min-w-32">
+              <p className="text-sm font-medium text-primary">
+                {formatDateOnly(row.original.closedAt)}
+              </p>
+              <p className="mt-0.5 whitespace-nowrap text-xs text-(--muted)">
+                {formatTimeOnly(row.original.closedAt)}
+                {row.original.closer?.username
+                  ? ` · ${row.original.closer.username}`
+                  : ''}
+              </p>
+            </div>
+          ) : (
+            <span className="text-sm text-(--muted)">—</span>
+          ),
       },
       {
         accessorFn: (session) => session.openingCash ?? 0,
         id: 'openingCash',
-        header: 'Starting cash',
+        header: 'Modal awal',
         cell: ({ row }) =>
           row.original.openingCash === undefined
             ? '—'
             : formatRp(row.original.openingCash),
       },
       {
-        accessorFn: (session) => session.closedAt ?? '',
-        id: 'closedAt',
-        header: 'Closed',
-        cell: ({ row }) => formatDate(row.original.closedAt ?? undefined),
-      },
-      {
-        accessorFn: (session) => session.closer?.username ?? '',
-        id: 'closer',
-        header: 'Closed by',
-        cell: ({ row }) => row.original.closer?.username ?? '—',
-      },
-      {
         accessorFn: (session) => session.actualCash ?? 0,
         id: 'actualCash',
-        header: 'Cash counted',
+        header: 'Modal dihitung',
         cell: ({ row }) =>
           row.original.actualCash === undefined
             ? '—'
             : formatRp(row.original.actualCash),
-      },
-      {
-        accessorFn: (session) => session.remarks ?? '',
-        id: 'remarks',
-        header: 'Remarks',
-        cell: ({ row }) => (
-          <span
-            className="block max-w-48 truncate"
-            title={row.original.remarks ?? undefined}
-          >
-            {row.original.remarks?.trim() || '—'}
-          </span>
-        ),
       },
       {
         accessorKey: 'status',
@@ -370,9 +456,11 @@ export default function CashierSessionsPage() {
         header: 'Session',
         cell: ({ row }) => (
           <div className="min-w-0">
-            <p className="truncate font-medium">{row.original.openedBy}</p>
+            <p className="truncate font-bold">
+              {formatDateOnly(row.original.openedAt)}
+            </p>
             <p className="text-[11px] text-(--muted)">
-              {formatDate(row.original.openedAt)}
+              {formatTimeOnly(row.original.openedAt)} · {row.original.openedBy}
             </p>
             <p className="mt-1 text-[11px] tabular-nums text-(--muted)">
               Start{' '}
@@ -664,9 +752,7 @@ export default function CashierSessionsPage() {
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-xs text-(--muted)">
-                  Jumlah item awal
-                </dt>
+                <dt className="text-xs text-(--muted)">Jumlah item awal</dt>
                 <dd className="mt-1 text-lg font-semibold tabular-nums text-(--heading)">
                   {activeSession.openingStock.length} item
                 </dd>
@@ -745,9 +831,7 @@ export default function CashierSessionsPage() {
           className="overflow-hidden rounded-xl border border-sidebar-border bg-(--card) shadow-sm"
         >
           {activeSessionQuery.isLoading ? (
-            <p className="p-5 text-sm text-(--muted)">
-              Memuat sesi kasir…
-            </p>
+            <p className="p-5 text-sm text-(--muted)">Memuat sesi kasir…</p>
           ) : activeSessionQuery.isError ? (
             <div className="flex flex-col items-start gap-3 p-5 sm:p-6">
               <p className="text-sm text-[var(--status-danger)]" role="alert">
@@ -787,9 +871,7 @@ export default function CashierSessionsPage() {
               <Separator className="bg-[var(--border)]" />
               <dl className="grid divide-y divide-[var(--border)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                 <div className="px-5 py-4 sm:px-6">
-                  <dt className="text-xs text-(--muted)">
-                    Status Terminal
-                  </dt>
+                  <dt className="text-xs text-(--muted)">Status Terminal</dt>
                   <dd className="mt-1 text-sm font-semibold text-[var(--status-success)]">
                     Menunggu Pembukaan
                   </dd>
@@ -801,9 +883,7 @@ export default function CashierSessionsPage() {
                   </dd>
                 </div>
                 <div className="px-5 py-4 sm:px-6">
-                  <dt className="text-xs text-(--muted)">
-                    Selisih Terakhir
-                  </dt>
+                  <dt className="text-xs text-(--muted)">Selisih Terakhir</dt>
                   <dd className="mt-1 text-sm font-medium tabular-nums text-(--primary)">
                     {lastSessionDifferenceLabel}
                   </dd>
@@ -816,60 +896,69 @@ export default function CashierSessionsPage() {
 
       {isStoreAdmin && (
         <SectionCard
-          title="Session Documents"
-          description={`Rekam jejak pembukaan, penutupan, dan selisih kas untuk ${currentStoreQuery.data?.name ?? 'toko ini'}.`}
+          title="Sesi Kasir"
+          description={`Rekam jejak pembukaan dan penutupan kas untuk ${currentStoreQuery.data?.name ?? 'toko ini'}.`}
           flush
-          actionStackOnMobile
-          action={
-            <div className="flex w-full min-w-0 flex-col gap-2 sm:flex-row sm:items-center xl:w-auto">
-              <label className="relative block w-full min-w-0 sm:w-[210px]">
-                <Search
-                  size={15}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-(--muted)"
-                />
-                <Input
-                  type="search"
-                  aria-label="Cari ID, kasir, catatan di halaman ini"
-                  placeholder="Cari di halaman ini..."
-                  value={sessionSearch}
-                  onChange={(event) => {
-                    setSessionSearch(event.target.value);
-                    setSessionPagination((current) => ({
-                      ...current,
-                      pageIndex: 0,
-                    }));
-                  }}
-                  className="h-9 rounded-xl border-sidebar-border pl-9 text-sm"
-                />
-              </label>
-              <fieldset className="flex w-full shrink-0 items-center rounded-xl border border-sidebar-border bg-[var(--surface-muted)] p-1 sm:w-auto">
-                <legend className="sr-only">Status sesi</legend>
-                {SESSION_STATUS_OPTIONS.map(({ value, label }) => (
-                  <label key={value} className="relative flex-1 sm:flex-none">
-                    <input
-                      type="radio"
-                      name="cashier-session-status"
-                      value={value}
-                      checked={sessionStatusFilter === value}
-                      onChange={() => {
-                        setSessionStatusFilter(value);
-                        setSessionPagination((current) => ({
-                          ...current,
-                          pageIndex: 0,
-                        }));
-                      }}
-                      className="peer sr-only"
-                    />
-                    <span className="flex min-h-8 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg px-3 text-xs font-medium text-(--muted) transition-colors peer-checked:bg-(--card) peer-checked:text-(--heading) peer-checked:shadow-sm peer-focus-visible:outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent)]">
-                      {label}
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-            </div>
-          }
         >
+          <div className="flex flex-col gap-2 px-5 pb-4 sm:flex-row sm:items-center">
+            <label className="flex h-10 min-w-0 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 text-sm focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/15 sm:flex-1">
+              <Search size={16} className="shrink-0 text-(--muted)" />
+              <input
+                value={sessionSearch}
+                onChange={(event) => {
+                  setSessionSearch(event.target.value);
+                  setSessionPagination((current) => ({
+                    ...current,
+                    pageIndex: 0,
+                  }));
+                }}
+                placeholder="Cari kasir, atau catatan..."
+                aria-label="Cari sesi kasir"
+                className="w-full min-w-0 bg-transparent outline-none placeholder:text-(--muted)"
+              />
+            </label>
+
+            <AppSelect
+              value={datePreset}
+              onValueChange={(value) => setDatePreset(value as DatePreset)}
+              options={[
+                { value: 'all', label: 'Semua tanggal' },
+                { value: 'today', label: 'Hari ini' },
+                { value: 'week', label: '7 hari terakhir' },
+                { value: 'month', label: '30 hari terakhir' },
+              ]}
+              compact
+              floating
+              aria-label="Filter rentang tanggal sesi"
+              className="w-full sm:w-44 [&>button]:h-10 [&>button]:min-h-0 [&>button]:rounded-xl [&>button]:border [&>button]:border-[var(--border)] [&>button]:bg-[var(--card)]"
+            />
+
+            <AppSelect
+              value={sessionStatusFilter}
+              onValueChange={(value) =>
+                setSessionStatusFilter(value as AdvancedStatusFilter)
+              }
+              options={[
+                { value: 'all', label: 'Semua status' },
+                { value: 'active', label: 'Aktif' },
+                { value: 'closed', label: 'Ditutup' },
+              ]}
+              compact
+              floating
+              aria-label="Filter status sesi"
+              className="w-full sm:w-40 [&>button]:h-10 [&>button]:min-h-0 [&>button]:rounded-xl [&>button]:border [&>button]:border-[var(--border)] [&>button]:bg-[var(--card)]"
+            />
+
+            {(advancedFilterCount > 0 || isSearchingSessions) && (
+              <button
+                type="button"
+                onClick={resetSessionFilters}
+                className="h-10 shrink-0 rounded-xl border border-[var(--border)] px-3 text-sm font-medium text-[var(--accent-strong)] transition hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              >
+                Reset
+              </button>
+            )}
+          </div>
           {sessionListIsLoading ? (
             <p className="border-t border-sidebar-border px-5 py-8 text-center text-sm text-(--muted)">
               Memuat sesi kasir...
